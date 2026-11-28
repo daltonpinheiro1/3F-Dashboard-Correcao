@@ -281,6 +281,44 @@ describe('score-tim BFF', () => {
     ).toBe(true);
   });
 
+  it('admin@3fcontact.com dispensa trava de IP; demais usuários seguem allowlist', async () => {
+    authAtual.value = {
+      ok: true,
+      mode: 'session',
+      user: {
+        id: 'admin-1',
+        email: 'admin@3fcontact.com',
+        role: 'admin',
+        abas: ['consulta-tim'],
+      },
+    };
+    const adminOk = await scoreTim.onRequestPost(
+      ctx('POST', '/api/score-tim', validBody, {
+        ip: '8.8.8.8',
+        env: { ...env, SCORE_TIM_ALLOWED_IPS: '177.36.223.54' },
+      }) as never,
+    );
+    expect(adminOk.status).toBe(202);
+
+    authAtual.value = {
+      ok: true,
+      mode: 'session',
+      user: {
+        id: 'op-1',
+        email: 'operador@3fcontact.com',
+        role: 'viewer',
+        abas: ['consulta-tim'],
+      },
+    };
+    const opDenied = await scoreTim.onRequestPost(
+      ctx('POST', '/api/score-tim', validBody, {
+        ip: '8.8.8.8',
+        env: { ...env, SCORE_TIM_ALLOWED_IPS: '177.36.223.54' },
+      }) as never,
+    );
+    expect(opDenied.status).toBe(403);
+  });
+
   it('IP medido pela VM substitui o secret antigo', async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockImplementation(async (input, init) => {

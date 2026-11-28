@@ -46,6 +46,16 @@ const ABA = 'consulta-tim';
 const UFS = new Set<string>(BR_UFS);
 const MAX_NAME = 120;
 
+/** Sessões que dispensam a trava de IP do escritório (demais usuários inalterados). */
+const OFFICE_IP_BYPASS_EMAILS = new Set(['admin@3fcontact.com']);
+
+function sessionEmail(auth: AuthResult): string {
+  if (auth.ok && auth.mode === 'session' && auth.user?.email) {
+    return String(auth.user.email).trim().toLowerCase();
+  }
+  return '';
+}
+
 function botConfig(env: Env): { base: string; key: string } | null {
   const base = (env.SCORE_TIM_BASE_URL || '').replace(/\/$/, '').trim();
   const key = (env.SCORE_TIM_API_KEY || '').trim();
@@ -243,6 +253,14 @@ async function assertOfficeNetwork(
   env: Env,
   auth: AuthResult,
 ): Promise<Response | null> {
+  const email = sessionEmail(auth);
+  if (email && OFFICE_IP_BYPASS_EMAILS.has(email)) {
+    scoreTimLog('info', 'office_network_bypass_email', {
+      email,
+      ip: clientIp(req).slice(0, 45),
+    });
+    return null;
+  }
   const live = await liveOfficeIps(env);
   // Conjunto medido pela VM substitui o secret. O secret so vale se a medicao
   // falhar — senao IPs velhos do CSV nao ficam liberados apos troca de link.

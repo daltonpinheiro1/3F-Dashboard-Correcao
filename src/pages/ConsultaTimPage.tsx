@@ -85,6 +85,16 @@ function formatScore(score: number | null | undefined): string {
 function statusMeta(status: string, outcomeCode?: string | null) {
   const s = status.toUpperCase();
   const code = (outcomeCode || '').toUpperCase();
+  // Número da simulação já Ativo na grade «Selecione o Número» (bot short-circuit).
+  if (code.includes('BASE_TIM')) {
+    return {
+      label: 'Já ativo na base TIM',
+      Icon: AlertTriangle,
+      shell: 'border-sky-200/80 from-sky-50/90 via-white to-white',
+      badge: 'bg-sky-100 text-sky-900',
+      icon: 'text-sky-600',
+    };
+  }
   if (s === 'APPROVED') {
     return {
       label: 'Aprovado',

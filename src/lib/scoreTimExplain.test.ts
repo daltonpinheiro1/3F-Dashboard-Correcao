@@ -46,4 +46,12 @@ describe('scoreTimExplain', () => {
     expect(factors[0].code).toBe('BASE_TIM_ATIVA');
     expect(headline).toMatch(/ativo/i);
   });
+
+  it('score aprovado mantém SCORE_APROVADO para o painel', () => {
+    const { factors } = explainScoreOutcome({
+      status: 'APPROVED',
+      outcome_code: 'SCORE_APROVADO',
+    });
+    expect(factors[0].code).toBe('SCORE_APROVADO');
+  });
 });

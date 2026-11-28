@@ -36,4 +36,14 @@ describe('scoreTimExplain', () => {
     });
     expect(factors[0].detail).toContain('Motivo custom');
   });
+
+  it('BASE_TIM_ATIVA explica número já ativo', () => {
+    const { factors, headline } = explainScoreOutcome({
+      status: 'REJECTED',
+      outcome_code: 'BASE_TIM_ATIVA',
+      rejection_reason: 'Numero da simulacao ja ativo na base TIM',
+    });
+    expect(factors[0].code).toBe('BASE_TIM_ATIVA');
+    expect(headline).toMatch(/ativo/i);
+  });
 });

@@ -56,6 +56,11 @@ const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
     title: 'Conta não encontrada',
     detail: 'Siebel não localizou a conta do cliente na busca.',
   },
+  BASE_TIM_ATIVA: {
+    title: 'Já ativo na base TIM',
+    detail:
+      'O número da simulação já aparece como Ativo em «Selecione o Número» — sem Crivo.',
+  },
   TELA_INICIAL_SEM_CONTA: {
     title: 'Tela inicial sem conta',
     detail: 'Fluxo Siebel voltou à tela inicial sem conta carregada.',
@@ -87,6 +92,7 @@ function normalizeAtom(raw: string): string {
     return 'REPROVADO_SCORE_ABAIXO_35';
   }
   if (u.includes('APROVADO') || u === 'SCORE_APROVADO') return 'SCORE_APROVADO';
+  if (u.includes('BASE_TIM') || u.includes('BASE TIM')) return 'BASE_TIM_ATIVA';
   if (FACTORS[u]) return u;
   return u;
 }

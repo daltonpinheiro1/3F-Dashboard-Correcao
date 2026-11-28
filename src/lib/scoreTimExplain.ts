@@ -7,6 +7,11 @@ export type ScoreFactor = {
 };
 
 const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
+  CLIENTE_TIM: {
+    title: 'Cliente TIM',
+    detail:
+      'Há vínculo com a base TIM (pré-pago, pendência, linha ativa ou equivalente).',
+  },
   SCORE_APROVADO: {
     title: 'Crédito aprovado',
     detail: 'Cliente aprovado na Consulta 2 (Crivo TIM).',
@@ -59,7 +64,7 @@ const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
   BASE_TIM_ATIVA: {
     title: 'Já ativo na base TIM',
     detail:
-      'O número da simulação já aparece como Ativo em «Selecione o Número» — sem Crivo.',
+      'Número da simulação já Ativo em «Selecione o Número» — portabilidade deste MSISDN rejeitada.',
   },
   TELA_INICIAL_SEM_CONTA: {
     title: 'Tela inicial sem conta',
@@ -75,6 +80,13 @@ const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
     detail: 'Crivo reprovou sem categoria específica.',
   },
 };
+
+/** Outcomes that imply the CPF/MSISDN already has a TIM relationship. */
+const TIM_HINT_ATOMS = new Set([
+  'BASE_TIM_ATIVA',
+  'PERFIL_PRE_PAGO',
+  'PENDENCIA_FINANCEIRA_TIM',
+]);
 
 function normalizeAtom(raw: string): string {
   const u = raw.trim().toUpperCase();
@@ -106,15 +118,55 @@ export function splitOutcomeCodes(outcomeCode?: string | null): string[] {
     .filter(Boolean);
 }
 
+function reasonHintsTim(reason?: string | null): boolean {
+  const t = (reason || '').toLowerCase();
+  if (!t) return false;
+  return (
+    t.includes('tim') ||
+    t.includes('pré-pago') ||
+    t.includes('pre-pago') ||
+    t.includes('pre_pago') ||
+    t.includes('selecione o numero') ||
+    t.includes('selecione o número') ||
+    t.includes('base tim')
+  );
+}
+
 export function explainScoreOutcome(opts: {
   status?: string | null;
   outcome_code?: string | null;
   rejection_reason?: string | null;
-}): { headline: string; factors: ScoreFactor[] } {
+  score?: number | null;
+}): {
+  headline: string;
+  factors: ScoreFactor[];
+  clienteTim: boolean;
+  scoreNovaLinha: number | null;
+} {
   const status = (opts.status || '').toUpperCase();
   const atoms = splitOutcomeCodes(opts.outcome_code);
   const factors: ScoreFactor[] = [];
   const seen = new Set<string>();
+
+  const hasBaseTim = atoms.includes('BASE_TIM_ATIVA');
+  const clienteTim =
+    hasBaseTim ||
+    atoms.some((a) => TIM_HINT_ATOMS.has(a)) ||
+    reasonHintsTim(opts.rejection_reason);
+
+  const scoreRaw = opts.score;
+  const scoreNovaLinha =
+    hasBaseTim &&
+    typeof scoreRaw === 'number' &&
+    Number.isFinite(scoreRaw) &&
+    scoreRaw > 0
+      ? Math.trunc(scoreRaw)
+      : null;
+
+  if (clienteTim && !hasBaseTim) {
+    seen.add('CLIENTE_TIM');
+    factors.push({ code: 'CLIENTE_TIM', ...FACTORS.CLIENTE_TIM });
+  }
 
   for (const code of atoms) {
     if (seen.has(code)) continue;
@@ -131,6 +183,16 @@ export function explainScoreOutcome(opts: {
     }
   }
 
+  if (scoreNovaLinha != null) {
+    factors.push({
+      code: 'SCORE_NOVA_LINHA',
+      title: `Score ${scoreNovaLinha} para nova linha`,
+      detail:
+        'Portabilidade deste MSISDN rejeitada (já Ativo), mas há score Crivo utilizável para oferta de nova linha.',
+      cta: 'Não use este score para portar o número ativo — só para nova linha.',
+    });
+  }
+
   if (factors.length === 0) {
     if (status === 'APPROVED') {
       factors.push({ code: 'SCORE_APROVADO', ...FACTORS.SCORE_APROVADO });
@@ -145,13 +207,26 @@ export function explainScoreOutcome(opts: {
     }
   }
 
-  const headline =
-    factors[0]?.title ||
+  let headline =
+    factors.find((f) => f.code === 'BASE_TIM_ATIVA')?.title ||
+    (clienteTim && status === 'REJECTED' && !hasBaseTim
+      ? 'Cliente TIM com restrição'
+      : factors[0]?.title) ||
     (status === 'APPROVED'
       ? 'Aprovado'
       : status === 'REJECTED'
         ? 'Reprovado'
         : status || 'Resultado');
 
-  return { headline, factors: factors.slice(0, 3) };
+  if (hasBaseTim && scoreNovaLinha != null) {
+    headline = `Base TIM · score ${scoreNovaLinha} (nova linha)`;
+  }
+
+  // Até 4: Cliente TIM + 2 restrições + score nova linha.
+  return {
+    headline,
+    factors: factors.slice(0, 4),
+    clienteTim,
+    scoreNovaLinha,
+  };
 }

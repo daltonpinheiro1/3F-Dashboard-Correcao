@@ -5,14 +5,32 @@ describe('scoreTimExplain', () => {
   it('parte composto PERFIL_PRE_PAGO+RESTRICAO_MERCADO', () => {
     const atoms = splitOutcomeCodes('PERFIL_PRE_PAGO+RESTRICAO_MERCADO');
     expect(atoms).toEqual(['PERFIL_PRE_PAGO', 'RESTRICAO_MERCADO']);
-    const { factors, headline } = explainScoreOutcome({
+    const { factors, headline, clienteTim } = explainScoreOutcome({
       status: 'REJECTED',
       outcome_code: 'PERFIL_PRE_PAGO+RESTRICAO_MERCADO',
     });
-    expect(factors).toHaveLength(2);
-    expect(factors[0].title).toMatch(/pré-pago/i);
-    expect(factors[1].title).toMatch(/restrição/i);
-    expect(headline).toMatch(/pré-pago/i);
+    expect(clienteTim).toBe(true);
+    expect(factors.some((f) => f.code === 'CLIENTE_TIM')).toBe(true);
+    expect(factors.some((f) => f.code === 'PERFIL_PRE_PAGO')).toBe(true);
+    expect(headline).toMatch(/cliente tim/i);
+  });
+
+  it('caso 0ca0a937: pré-pago + pendência TIM destaca Cliente TIM', () => {
+    const { factors, clienteTim, headline } = explainScoreOutcome({
+      status: 'REJECTED',
+      outcome_code: 'PERFIL_PRE_PAGO+PENDENCIA_FINANCEIRA_TIM',
+      rejection_reason: 'Perfil Pré-Pago. Cliente com pendência financeira na TIM.',
+      score: null,
+    });
+    expect(clienteTim).toBe(true);
+    expect(headline).toMatch(/cliente tim/i);
+    expect(factors.map((f) => f.code)).toEqual(
+      expect.arrayContaining([
+        'CLIENTE_TIM',
+        'PERFIL_PRE_PAGO',
+        'PENDENCIA_FINANCEIRA_TIM',
+      ]),
+    );
   });
 
   it('cadastral traz CTA', () => {
@@ -38,20 +56,37 @@ describe('scoreTimExplain', () => {
   });
 
   it('BASE_TIM_ATIVA explica número já ativo', () => {
-    const { factors, headline } = explainScoreOutcome({
+    const { factors, headline, clienteTim } = explainScoreOutcome({
       status: 'REJECTED',
       outcome_code: 'BASE_TIM_ATIVA',
       rejection_reason: 'Numero da simulacao ja ativo na base TIM',
     });
+    expect(clienteTim).toBe(true);
     expect(factors[0].code).toBe('BASE_TIM_ATIVA');
+    expect(factors[0].detail).toMatch(/portabilidade/i);
     expect(headline).toMatch(/ativo/i);
   });
 
+  it('BASE_TIM com score destaca nova linha', () => {
+    const { factors, headline, scoreNovaLinha } = explainScoreOutcome({
+      status: 'REJECTED',
+      outcome_code: 'BASE_TIM_ATIVA',
+      score: 179,
+    });
+    expect(scoreNovaLinha).toBe(179);
+    expect(headline).toMatch(/179/);
+    expect(headline).toMatch(/nova linha/i);
+    const nova = factors.find((f) => f.code === 'SCORE_NOVA_LINHA');
+    expect(nova?.title).toMatch(/179/);
+    expect(nova?.cta).toMatch(/nova linha/i);
+  });
+
   it('score aprovado mantém SCORE_APROVADO para o painel', () => {
-    const { factors } = explainScoreOutcome({
+    const { factors, clienteTim } = explainScoreOutcome({
       status: 'APPROVED',
       outcome_code: 'SCORE_APROVADO',
     });
     expect(factors[0].code).toBe('SCORE_APROVADO');
+    expect(clienteTim).toBe(false);
   });
 });

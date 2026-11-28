@@ -729,6 +729,7 @@ export function ConsultaTimPage() {
       status: st,
       outcome_code: cacheOffer.outcome_code,
       rejection_reason: cacheOffer.rejection_reason,
+      score: cacheOffer.score,
     });
     const synthetic: ScoreTimResult = {
       query_id: `cache-${formCpf}`,
@@ -791,6 +792,7 @@ export function ConsultaTimPage() {
         status: result.status,
         outcome_code: result.outcome_code,
         rejection_reason: result.rejection_reason,
+        score: result.score,
       })
     : null;
   const timelineSteps = timelineStepsFromProgress(
@@ -819,6 +821,7 @@ export function ConsultaTimPage() {
         status: cacheOffer.status,
         outcome_code: cacheOffer.outcome_code,
         rejection_reason: cacheOffer.rejection_reason,
+        score: cacheOffer.score,
       })
     : null;
 
@@ -1293,13 +1296,22 @@ export function ConsultaTimPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-slate-900">{meta.label}</span>
                   <span className={`badge ${meta.badge}`}>{result.status}</span>
+                  {explain?.clienteTim && (
+                    <span className="badge bg-sky-100 text-sky-900">Cliente TIM</span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500">Toque para ver o detalhe</p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] uppercase tracking-wide text-slate-500">Score</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-500">
+                  {explain?.scoreNovaLinha != null ? 'Score (nova linha)' : 'Score'}
+                </p>
                 <p className="text-2xl font-bold tabular-nums text-slate-900">
-                  {formatScore(result.score)}
+                  {formatScore(
+                    explain?.scoreNovaLinha != null
+                      ? explain.scoreNovaLinha
+                      : result.score,
+                  )}
                 </p>
               </div>
             </div>
@@ -1385,7 +1397,14 @@ export function ConsultaTimPage() {
                 : result.outcome_code || result.status
             }
             size="lg"
-            badge={<span className={`badge ${meta.badge}`}>{result.status}</span>}
+            badge={
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <span className={`badge ${meta.badge}`}>{result.status}</span>
+                {explain?.clienteTim && (
+                  <span className="badge bg-sky-100 text-sky-900">Cliente TIM</span>
+                )}
+              </span>
+            }
             onClose={() => setResultModalOpen(false)}
             footer={
               <button
@@ -1413,9 +1432,15 @@ export function ConsultaTimPage() {
                   )}
                 </div>
                 <div className="text-right">
-                  <p className="text-xs uppercase tracking-wide text-slate-500">Score</p>
+                  <p className="text-xs uppercase tracking-wide text-slate-500">
+                    {explain?.scoreNovaLinha != null ? 'Score (nova linha)' : 'Score'}
+                  </p>
                   <p className="number-transition text-3xl font-bold tabular-nums text-slate-900">
-                    {formatScore(result.score)}
+                    {formatScore(
+                      explain?.scoreNovaLinha != null
+                        ? explain.scoreNovaLinha
+                        : result.score,
+                    )}
                   </p>
                 </div>
               </div>

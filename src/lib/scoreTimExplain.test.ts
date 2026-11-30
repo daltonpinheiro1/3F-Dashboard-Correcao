@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { explainScoreOutcome, splitOutcomeCodes } from './scoreTimExplain';
+import {
+  baseTimBadgeLabel,
+  explainScoreOutcome,
+  splitOutcomeCodes,
+} from './scoreTimExplain';
 
 describe('scoreTimExplain', () => {
-  it('parte composto PERFIL_PRE_PAGO+RESTRICAO_MERCADO', () => {
+  it('parte composto PERFIL_PRE_PAGO+RESTRICAO_MERCADO e explicita Base TIM', () => {
     const atoms = splitOutcomeCodes('PERFIL_PRE_PAGO+RESTRICAO_MERCADO');
     expect(atoms).toEqual(['PERFIL_PRE_PAGO', 'RESTRICAO_MERCADO']);
     const { factors, headline, clienteTim } = explainScoreOutcome({
@@ -10,12 +14,16 @@ describe('scoreTimExplain', () => {
       outcome_code: 'PERFIL_PRE_PAGO+RESTRICAO_MERCADO',
     });
     expect(clienteTim).toBe(true);
-    expect(factors.some((f) => f.code === 'CLIENTE_TIM')).toBe(true);
+    expect(baseTimBadgeLabel(clienteTim)).toBe('Base TIM');
+    expect(factors[0].code).toBe('CLIENTE_TIM');
+    expect(factors[0].title).toMatch(/base tim/i);
+    expect(factors[0].detail).toMatch(/base tim/i);
     expect(factors.some((f) => f.code === 'PERFIL_PRE_PAGO')).toBe(true);
-    expect(headline).toMatch(/cliente tim/i);
+    expect(headline).toMatch(/base tim/i);
+    expect(headline).toMatch(/restri/i);
   });
 
-  it('caso 0ca0a937: pré-pago + pendência TIM destaca Cliente TIM', () => {
+  it('caso 0ca0a937: pré-pago + pendência TIM destaca Base TIM', () => {
     const { factors, clienteTim, headline } = explainScoreOutcome({
       status: 'REJECTED',
       outcome_code: 'PERFIL_PRE_PAGO+PENDENCIA_FINANCEIRA_TIM',
@@ -23,7 +31,7 @@ describe('scoreTimExplain', () => {
       score: null,
     });
     expect(clienteTim).toBe(true);
-    expect(headline).toMatch(/cliente tim/i);
+    expect(headline).toMatch(/base tim/i);
     expect(factors.map((f) => f.code)).toEqual(
       expect.arrayContaining([
         'CLIENTE_TIM',
@@ -65,6 +73,7 @@ describe('scoreTimExplain', () => {
     expect(factors[0].code).toBe('BASE_TIM_ATIVA');
     expect(factors[0].detail).toMatch(/ativo/i);
     expect(factors[0].detail).toMatch(/nova linha|outro/i);
+    expect(headline).toMatch(/base tim/i);
     expect(headline).toMatch(/ativo/i);
   });
 
@@ -90,5 +99,6 @@ describe('scoreTimExplain', () => {
     });
     expect(factors[0].code).toBe('SCORE_APROVADO');
     expect(clienteTim).toBe(false);
+    expect(baseTimBadgeLabel(false)).toBeNull();
   });
 });

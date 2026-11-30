@@ -11,7 +11,6 @@ import {
   XCircle,
   AlertTriangle,
   Users,
-  Timer,
 } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { logoutDashboardSession } from '../lib/sessionLogout';
@@ -40,7 +39,7 @@ import {
   etaCardValue,
   etaHintLabel,
 } from '../lib/consultaTimEta';
-import { explainScoreOutcome } from '../lib/scoreTimExplain';
+import { baseTimBadgeLabel, explainScoreOutcome } from '../lib/scoreTimExplain';
 import {
   acknowledgeConsultaTimNotice,
   enqueueScoreTim,
@@ -82,17 +81,31 @@ function formatScore(score: number | null | undefined): string {
   return String(score);
 }
 
-function statusMeta(status: string, outcomeCode?: string | null) {
+function statusMeta(
+  status: string,
+  outcomeCode?: string | null,
+  clienteTim?: boolean,
+) {
   const s = status.toUpperCase();
   const code = (outcomeCode || '').toUpperCase();
   // Número da simulação já Ativo na grade «Selecione o Número» (bot short-circuit).
   if (code.includes('BASE_TIM')) {
     return {
-      label: 'Já ativo na base TIM',
+      label: 'Base TIM · número já ativo',
       Icon: AlertTriangle,
       shell: 'border-sky-200/80 from-sky-50/90 via-white to-white',
       badge: 'bg-sky-100 text-sky-900',
       icon: 'text-sky-600',
+    };
+  }
+  // Pré-pago / pendência / restrição com vínculo TIM — destaque Base TIM.
+  if (clienteTim && s === 'REJECTED') {
+    return {
+      label: 'Base TIM · com restrição',
+      Icon: AlertTriangle,
+      shell: 'border-sky-200/80 from-sky-50/90 via-rose-50/40 to-white',
+      badge: 'bg-sky-100 text-sky-900',
+      icon: 'text-sky-700',
     };
   }
   if (s === 'APPROVED') {
@@ -138,22 +151,22 @@ function processingWaitMessage(partial: ScoreTimResult): string {
   const wait = (partial.wait_reason || '').toUpperCase();
   const hot = partial.session_hot === true;
   if (wait === 'NETWORK_RETRY') {
-    return 'Instabilidade na rede TIM, reconsultando…';
+    return 'Instabilidade na rede TIM — tentando de novo…';
   }
   if (wait === 'SESSION_REFRESH' || wait === 'SSO') {
-    return 'Aquecendo sessão (RSA/IAM)…';
+    return 'Validando identidade da sessão…';
   }
   if (wait === 'QUERY' || phase === 'QUERY') {
-    return 'Consultando Crivo no Siebel…';
+    return 'Consultando crédito…';
   }
   // Fallback legado: phase=AUTH só se sessão fria / desconhecida.
   if (phase === 'AUTH' && !hot) {
-    return 'Aquecendo sessão (RSA/IAM)…';
+    return 'Validando identidade da sessão…';
   }
   if (phase === 'AUTH' && hot) {
-    return 'Instabilidade na rede TIM, reconsultando…';
+    return 'Instabilidade na rede TIM — tentando de novo…';
   }
-  return 'Bot processando no Siebel…';
+  return 'Montando resultado…';
 }
 
 function queueWaitLabel(partial: ScoreTimResult | null): string {
@@ -809,8 +822,6 @@ export function ConsultaTimPage() {
     Boolean(form.telefone || form.cpf || form.nome || form.data_nascimento || form.nome_mae) ||
     Boolean(result || erro || info);
 
-  const meta = result ? statusMeta(result.status, result.outcome_code) : null;
-  const StatusIcon = meta?.Icon;
   const errId = `${formId}-erro`;
   const explain = result
     ? explainScoreOutcome({
@@ -820,6 +831,11 @@ export function ConsultaTimPage() {
         score: result.score,
       })
     : null;
+  const meta = result
+    ? statusMeta(result.status, result.outcome_code, explain?.clienteTim)
+    : null;
+  const baseTimBadge = explain ? baseTimBadgeLabel(explain.clienteTim) : null;
+  const StatusIcon = meta?.Icon;
   const timelineSteps = timelineStepsFromProgress(
     loading ? waitProgress : result,
   );
@@ -926,15 +942,17 @@ export function ConsultaTimPage() {
           aria-live="polite"
           aria-label="Fila de consultas em tempo real"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-100">
                 <Users className="h-4 w-4" aria-hidden />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-900">Fila ao vivo</p>
-                <p className="text-xs text-slate-500">
-                  {queueRefreshLabel} · sem dados pessoais
+                <p className="text-xs text-slate-500 truncate">
+                  {loading
+                    ? 'Sua consulta em andamento'
+                    : `${queueRefreshLabel} · ${queueLive?.queue_depth ?? '—'} na fila`}
                 </p>
               </div>
             </div>
@@ -944,7 +962,6 @@ export function ConsultaTimPage() {
               )}
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                 <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                 </span>
                 Live
@@ -952,122 +969,74 @@ export function ConsultaTimPage() {
             </div>
           </div>
 
-          {queueErr && !queueLive ? (
-            <p className="text-sm text-amber-700 bg-amber-50 rounded-xl px-3 py-2 ring-1 ring-amber-100">
+          {queueErr && !queueLive && (
+            <p className="mt-3 text-sm text-amber-700 bg-amber-50 rounded-xl px-3 py-2 ring-1 ring-amber-100">
               {queueErr}
             </p>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100">
-                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Na fila</p>
-                  <p className="text-2xl font-bold tabular-nums text-slate-900 number-transition">
-                    {queueLive?.queue_depth ?? '—'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100">
-                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Aguardando</p>
-                  <p className="text-2xl font-bold tabular-nums text-slate-900 number-transition">
-                    {queueLive?.pending ?? '—'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100">
-                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Em Crivo</p>
-                  <p className="text-2xl font-bold tabular-nums text-slate-900 number-transition">
-                    {queueLive?.processing ?? '—'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-100">
-                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Capacidade</p>
-                  <p className="text-2xl font-bold tabular-nums text-slate-900 number-transition">
-                    {queueLive?.queue_max ?? '—'}
-                  </p>
-                </div>
-              </div>
-
-              <div
-                className={`grid grid-cols-3 gap-3 rounded-xl p-1 transition-colors ${
-                  loading ? 'bg-blue-50/70 ring-1 ring-blue-100' : ''
-                }`}
-                aria-live="polite"
-              >
-                <div
-                  className={`rounded-xl px-3 py-2.5 ring-1 ${
-                    loading
-                      ? 'bg-white ring-blue-100'
-                      : 'bg-slate-50 ring-slate-100'
-                  }`}
-                >
-                  <p className="text-[11px] uppercase tracking-wide text-slate-500">A sua</p>
-                  <p
-                    className={`text-2xl font-bold tabular-nums number-transition ${
-                      loading ? 'text-blue-700' : 'text-slate-900'
-                    }`}
-                  >
-                    {loading && typeof waitProgress?.queue_position === 'number'
-                      ? waitProgress.queue_position
-                      : '—'}
-                  </p>
-                </div>
-                <div
-                  className={`rounded-xl px-3 py-2.5 ring-1 ${
-                    loading
-                      ? 'bg-white ring-blue-100'
-                      : 'bg-slate-50 ring-slate-100'
-                  }`}
-                >
-                  <p className="text-[11px] uppercase tracking-wide text-slate-500">À frente</p>
-                  <p
-                    className={`text-2xl font-bold tabular-nums number-transition ${
-                      loading ? 'text-blue-700' : 'text-slate-900'
-                    }`}
-                  >
-                    {loading && typeof waitProgress?.queue_ahead === 'number'
-                      ? waitProgress.queue_ahead
-                      : '—'}
-                  </p>
-                </div>
-                <div
-                  className={`rounded-xl px-3 py-2.5 ring-1 ${
-                    loading
-                      ? 'bg-white ring-blue-100'
-                      : 'bg-slate-50 ring-slate-100'
-                  }`}
-                >
-                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Estimado</p>
-                  <p
-                    className={`text-xl sm:text-2xl font-bold tabular-nums number-transition ${
-                      loading ? 'text-blue-700' : 'text-slate-900'
-                    }`}
-                  >
-                    {loading
-                      ? etaCardValue(
-                          waitProgress?.queue_ahead,
-                          queueLive?.eta_hint_query_seconds ??
-                            queueLive?.eta_hint_seconds,
-                          waitProgress?.eta_hint_seconds,
-                        )
-                      : '—'}
-                  </p>
-                </div>
-              </div>
-            </div>
           )}
 
           {loading && (
-            <div className="mt-3 space-y-3 fade-slide-up">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50/80 px-3 py-2.5 text-sm text-blue-900 ring-1 ring-blue-100">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <Timer className="h-4 w-4 shrink-0 text-blue-600" aria-hidden />
-                  <span className="font-medium">{queueWaitLabel(waitProgress)}</span>
+            <div
+              id={`${formId}-consulta-progress`}
+              className="mt-3 space-y-3 fade-slide-up sticky top-2 z-10 rounded-2xl bg-white/95 p-3 ring-1 ring-blue-100 shadow-sm backdrop-blur-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-blue-950">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-600" aria-hidden />
+                  <span className="font-medium">
+                    {queueWaitLabel(waitProgress) || 'Consultando crédito…'}
+                  </span>
                 </div>
                 <button
                   type="button"
-                  className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50"
+                  className="shrink-0 rounded-lg bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 ring-1 ring-slate-200 hover:bg-white"
                   onClick={onCancel}
                 >
                   Cancelar espera
                 </button>
+              </div>
+              <div
+                className="h-2 w-full overflow-hidden rounded-full bg-blue-100"
+                role="progressbar"
+                aria-label="Aguardando resposta do Crivo"
+                aria-busy="true"
+              >
+                <div
+                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-blue-600 via-sky-400 to-blue-600 motion-safe:animate-none"
+                  style={{ animation: 'rr-tv-progress 2.4s linear infinite' }}
+                />
+              </div>
+              <div
+                className="grid grid-cols-3 gap-2"
+                aria-live="polite"
+              >
+                <div className="rounded-xl bg-blue-50/80 px-2.5 py-2 ring-1 ring-blue-100">
+                  <p className="text-[10px] uppercase tracking-wide text-slate-500">A sua</p>
+                  <p className="text-xl font-bold tabular-nums text-blue-700">
+                    {typeof waitProgress?.queue_position === 'number'
+                      ? waitProgress.queue_position
+                      : '—'}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-blue-50/80 px-2.5 py-2 ring-1 ring-blue-100">
+                  <p className="text-[10px] uppercase tracking-wide text-slate-500">À frente</p>
+                  <p className="text-xl font-bold tabular-nums text-blue-700">
+                    {typeof waitProgress?.queue_ahead === 'number'
+                      ? waitProgress.queue_ahead
+                      : '—'}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-blue-50/80 px-2.5 py-2 ring-1 ring-blue-100">
+                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Estimado</p>
+                  <p className="text-lg font-bold tabular-nums text-blue-700">
+                    {etaCardValue(
+                      waitProgress?.queue_ahead,
+                      queueLive?.eta_hint_query_seconds ??
+                        queueLive?.eta_hint_seconds,
+                      waitProgress?.eta_hint_seconds,
+                    )}
+                  </p>
+                </div>
               </div>
               <ol
                 className="grid grid-cols-4 gap-2"
@@ -1076,7 +1045,7 @@ export function ConsultaTimPage() {
                 {timelineSteps.map((step) => (
                   <li
                     key={step.id}
-                    className={`rounded-xl px-2 py-2 text-center ring-1 ${
+                    className={`rounded-xl px-2 py-2 text-center ring-1 transition-colors ${
                       step.state === 'active'
                         ? 'bg-blue-600 text-white ring-blue-600'
                         : step.state === 'done'
@@ -1142,7 +1111,9 @@ export function ConsultaTimPage() {
 
         <form
           onSubmit={onSubmit}
-          className="card p-5 sm:p-6 space-y-5 card-enter hover-lift ring-highlight"
+          className={`card p-5 sm:p-6 space-y-5 card-enter hover-lift ring-highlight transition-opacity ${
+            loading ? 'opacity-70' : ''
+          }`}
           style={{ animationDelay: '60ms' }}
           aria-busy={loading || undefined}
           aria-describedby={erro ? errId : undefined}
@@ -1324,37 +1295,6 @@ export function ConsultaTimPage() {
             )}
           </div>
 
-          {loading && (
-            <div
-              id={`${formId}-consulta-progress`}
-              className="space-y-2 rounded-xl bg-blue-50/90 px-3 py-3 ring-1 ring-blue-100 fade-slide-up"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-blue-950">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-600" aria-hidden />
-                  <span className="font-medium">
-                    {queueWaitLabel(waitProgress) || 'Consultando Crivo…'}
-                  </span>
-                </div>
-                {phoneOk && ufHint && (
-                  <span className="text-xs text-blue-800/80">
-                    {ufHint} · DDD {ddd}
-                  </span>
-                )}
-              </div>
-              <div
-                className="h-2 w-full overflow-hidden rounded-full bg-blue-100"
-                role="progressbar"
-                aria-label="Aguardando resposta do Crivo"
-                aria-busy="true"
-              >
-                <div
-                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-blue-600 via-sky-400 to-blue-600"
-                  style={{ animation: 'rr-tv-progress 2.4s linear infinite' }}
-                />
-              </div>
-            </div>
-          )}
           </fieldset>
         </form>
 
@@ -1375,11 +1315,15 @@ export function ConsultaTimPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-slate-900">{meta.label}</span>
                   <span className={`badge ${meta.badge}`}>{result.status}</span>
-                  {explain?.clienteTim && (
-                    <span className="badge bg-sky-100 text-sky-900">Cliente TIM</span>
+                  {baseTimBadge && (
+                    <span className="badge bg-sky-100 text-sky-900">{baseTimBadge}</span>
                   )}
                 </div>
-                <p className="text-xs text-slate-500">Toque para ver o detalhe</p>
+                <p className="text-xs text-slate-500">
+                  {baseTimBadge
+                    ? 'CPF na base TIM · toque para o detalhe'
+                    : 'Toque para ver o detalhe'}
+                </p>
               </div>
               <div className="text-right">
                 <p className="text-[10px] uppercase tracking-wide text-slate-500">
@@ -1479,23 +1423,56 @@ export function ConsultaTimPage() {
             badge={
               <span className="inline-flex flex-wrap items-center gap-1.5">
                 <span className={`badge ${meta.badge}`}>{result.status}</span>
-                {explain?.clienteTim && (
-                  <span className="badge bg-sky-100 text-sky-900">Cliente TIM</span>
+                {baseTimBadge && (
+                  <span className="badge bg-sky-100 text-sky-900">{baseTimBadge}</span>
                 )}
               </span>
             }
             onClose={() => setResultModalOpen(false)}
             footer={
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => setResultModalOpen(false)}
-              >
-                Fechar
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setResultModalOpen(false);
+                    window.requestAnimationFrame(() => {
+                      document.getElementById(`${formId}-tel`)?.focus();
+                    });
+                  }}
+                >
+                  Outro celular
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setResultModalOpen(false);
+                    onClearForm();
+                  }}
+                >
+                  Nova consulta
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setResultModalOpen(false)}
+                >
+                  Fechar
+                </button>
+              </div>
             }
           >
             <div className={`rounded-2xl border bg-gradient-to-br p-4 sm:p-5 ${meta.shell}`}>
+              {baseTimBadge && (
+                <div className="mb-4 rounded-xl bg-sky-100/90 px-3 py-2.5 text-sm text-sky-950 ring-1 ring-sky-200">
+                  <p className="font-semibold tracking-tight">Este CPF está na base TIM</p>
+                  <p className="mt-0.5 text-xs text-sky-900/90 leading-relaxed">
+                    Não é prospect puro — há vínculo TIM (pré-pago, pendência, linha ativa ou
+                    equivalente). Veja os fatores abaixo.
+                  </p>
+                </div>
+              )}
               <div className="mb-4 flex flex-wrap items-start gap-3">
                 <div
                   className={`flex h-11 w-11 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-black/5 ${meta.icon}`}
@@ -1503,7 +1480,10 @@ export function ConsultaTimPage() {
                   <StatusIcon className="h-5 w-5" aria-hidden />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-slate-600">Resultado da consulta TIM</p>
+                  <p className="text-base font-semibold text-slate-900">
+                    {explain?.headline || meta.label}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">Desfecho da consulta</p>
                   {result.query_id && (
                     <p className="mt-0.5 font-mono text-[11px] text-slate-400">
                       {result.query_id}
@@ -1529,7 +1509,11 @@ export function ConsultaTimPage() {
                   {explain.factors.map((f) => (
                     <li
                       key={f.code}
-                      className="rounded-xl bg-white/70 px-3 py-2.5 ring-1 ring-black/5"
+                      className={`rounded-xl px-3 py-2.5 ring-1 ${
+                        f.code === 'CLIENTE_TIM' || f.code === 'BASE_TIM_ATIVA'
+                          ? 'bg-sky-50/90 ring-sky-200'
+                          : 'bg-white/70 ring-black/5'
+                      }`}
                     >
                       <p className="text-sm font-medium text-slate-900">{f.title}</p>
                       <p className="mt-0.5 text-xs text-slate-600">{f.detail}</p>

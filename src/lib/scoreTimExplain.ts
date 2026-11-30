@@ -8,9 +8,9 @@ export type ScoreFactor = {
 
 const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
   CLIENTE_TIM: {
-    title: 'Cliente TIM',
+    title: 'Na base TIM',
     detail:
-      'Há vínculo com a base TIM (pré-pago, pendência, linha ativa ou equivalente).',
+      'Este CPF já consta na base TIM (pré-pago, pendência, linha ativa ou equivalente) — não é prospect puro.',
   },
   SCORE_APROVADO: {
     title: 'Crédito aprovado',
@@ -62,9 +62,9 @@ const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
     detail: 'Siebel não localizou a conta do cliente na busca.',
   },
   BASE_TIM_ATIVA: {
-    title: 'Já ativo na base TIM',
+    title: 'Base TIM · número já ativo',
     detail:
-      'Número da simulação já Ativo — não porta este MSISDN. Score do CPF serve para nova linha ou outro número.',
+      'Este MSISDN já está Ativo na base TIM — não porta este número. O score do CPF serve para nova linha ou outro MSISDN.',
   },
   TELA_INICIAL_SEM_CONTA: {
     title: 'Tela inicial sem conta',
@@ -210,8 +210,10 @@ export function explainScoreOutcome(opts: {
   let headline =
     factors.find((f) => f.code === 'BASE_TIM_ATIVA')?.title ||
     (clienteTim && status === 'REJECTED' && !hasBaseTim
-      ? 'Cliente TIM com restrição'
-      : factors[0]?.title) ||
+      ? 'Base TIM · com restrição'
+      : clienteTim && !hasBaseTim
+        ? 'Base TIM'
+        : factors[0]?.title) ||
     (status === 'APPROVED'
       ? 'Aprovado'
       : status === 'REJECTED'
@@ -220,13 +222,20 @@ export function explainScoreOutcome(opts: {
 
   if (hasBaseTim && scoreNovaLinha != null) {
     headline = `Base TIM · score ${scoreNovaLinha} (nova linha / outro nº)`;
+  } else if (hasBaseTim) {
+    headline = 'Base TIM · número já ativo';
   }
 
-  // Até 4: Cliente TIM + 2 restrições + score nova linha.
+  // Até 4: Base TIM + restrições + score nova linha.
   return {
     headline,
     factors: factors.slice(0, 4),
     clienteTim,
     scoreNovaLinha,
   };
+}
+
+/** Rótulo curto para badge/UI: sempre “Base TIM” quando houver vínculo. */
+export function baseTimBadgeLabel(clienteTim: boolean): string | null {
+  return clienteTim ? 'Base TIM' : null;
 }

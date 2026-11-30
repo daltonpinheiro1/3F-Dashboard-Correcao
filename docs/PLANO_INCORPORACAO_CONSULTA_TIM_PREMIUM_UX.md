@@ -202,7 +202,7 @@ Fase 0 baseline
                     → Fase 5 opcional autofill/reconsulta
 ```
 
-**Primeira entrega recomendada agora:** só **Fase 0 + Fase 1**.
+**Entrega 2026-11-30:** Fases **1–4** + Base TIM explícito no resultado (callout/badge/headline) incorporadas em `ConsultaTimPage` + `scoreTimExplain`. Fase 5 permanece opcional.
 
 ---
 

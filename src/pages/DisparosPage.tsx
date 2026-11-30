@@ -520,10 +520,14 @@ export function DisparosPage() {
   const g = funil?.gerencial;
   const fatiasVisiveis = useMemo(() => {
     const all = funil?.fatias || [];
-    return [...all].sort(
+    const filtradas =
+      modo === 'operacional'
+        ? all.filter((f) => f.id !== 'base_tim' && f.grupo !== 'pre_os')
+        : all;
+    return [...filtradas].sort(
       (a, b) => b.count - a.count || a.grupo.localeCompare(b.grupo) || a.label.localeCompare(b.label),
     );
-  }, [funil?.fatias]);
+  }, [funil?.fatias, modo]);
   const maxEstagio = useMemo(
     () => Math.max(1, ...(funil?.estagios || []).map((e) => e.valor)),
     [funil?.estagios],
@@ -1261,38 +1265,32 @@ export function DisparosPage() {
                 </div>
                 {funil?.funil_pontes && (
                   <>
-                  <div className="mt-3 grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-4">
+                  <div className="mt-3 grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-2">
                     <div className="rounded-md bg-white px-2 py-1.5 text-[11px]">
-                      <span className="font-semibold text-gray-700">Sem OS 1-*:</span>{' '}
-                      <span className="tabular-nums text-gray-900">{n(funil.funil_pontes.sem_os)}</span>
-                    </div>
-                    <div className="rounded-md bg-white px-2 py-1.5 text-[11px]">
-                      <span className="font-semibold text-gray-700">OS sem ticket:</span>{' '}
-                      <span className="tabular-nums text-gray-900">
-                        {n(funil.funil_pontes.os_sem_ticket)}
-                      </span>
-                    </div>
-                    <div className="rounded-md bg-white px-2 py-1.5 text-[11px]">
-                      <span className="font-semibold text-gray-700">Ticket em aberto:</span>{' '}
+                      <span className="font-semibold text-gray-700">Ticket em aberto (consultável):</span>{' '}
                       <span className="tabular-nums text-gray-900">
                         {n(funil.funil_pontes.ticket_nao_fechado)}
                       </span>
                     </div>
-                    <div
-                      className="rounded-md bg-white px-2 py-1.5 text-[11px]"
-                      title={BASE_TIM_NOTA}
-                    >
-                      <span className="font-semibold text-gray-700">Base TIM (fim s/ ticket):</span>{' '}
+                    <div className="rounded-md bg-white px-2 py-1.5 text-[11px]">
+                      <span className="font-semibold text-gray-700">OS sem ticket (ainda em ciclo):</span>{' '}
                       <span className="tabular-nums text-gray-900">
-                        {n(
-                          funil.funil_pontes.base_tim ??
-                            funil.fatias?.find((f) => f.id === 'base_tim')?.count ??
-                            0,
-                        )}
+                        {n(funil.funil_pontes.os_sem_ticket)}
                       </span>
                     </div>
                   </div>
-                  <p className="mt-2 text-[10px] text-gray-500">{BASE_TIM_NOTA}</p>
+                  {modo === 'gerencial' && (
+                    <p className="mt-2 text-[10px] text-gray-500">
+                      Fora do consultável (não reconsulta): Sem OS {n(funil.funil_pontes.sem_os)} · Base
+                      TIM{' '}
+                      {n(
+                        funil.funil_pontes.base_tim ??
+                          funil.fatias?.find((f) => f.id === 'base_tim')?.count ??
+                          0,
+                      )}
+                      . {BASE_TIM_NOTA}
+                    </p>
+                  )}
                   </>
                 )}
               </div>
@@ -1317,7 +1315,7 @@ export function DisparosPage() {
                 </p>
                 <div className="mb-2 flex h-5 overflow-hidden rounded-full bg-white ring-1 ring-emerald-100">
                   {(funil?.funil_exclusivo || [])
-                    .filter((e) => e.valor > 0)
+                    .filter((e) => e.valor > 0 && (modo === 'gerencial' || e.id !== 'base_tim'))
                     .map((e) => (
                       <div
                         key={e.id}
@@ -1342,7 +1340,9 @@ export function DisparosPage() {
                     ))}
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {(funil?.funil_exclusivo || []).map((e) => (
+                  {(funil?.funil_exclusivo || [])
+                    .filter((e) => modo === 'gerencial' || e.id !== 'base_tim')
+                    .map((e) => (
                     <div
                       key={e.id}
                       className="rounded-md bg-white px-2 py-1.5 text-[11px]"
@@ -1355,6 +1355,12 @@ export function DisparosPage() {
                     </div>
                   ))}
                 </div>
+                {modo === 'operacional' && (
+                  <p className="mt-2 text-[10px] text-gray-500">
+                    Base TIM / pré-OS ocultos no operacional (não serão reconsultados). Ver modo
+                    Gerencial se precisar do inventário completo.
+                  </p>
+                )}
               </div>
             )}
 
@@ -1875,7 +1881,7 @@ export function DisparosPage() {
                 <Radio size={16} className="text-slate-600" />
                 Ciclo envio × retorno
                 <span className="text-[11px] font-normal text-gray-500">
-                  · aceite API ≠ bilhete/webhook
+                  · aceite API ≠ bilhete/webhook · dia BRT {data.dia_brt || ''}
                 </span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1907,8 +1913,64 @@ export function DisparosPage() {
               <p className="mt-2 text-[11px] text-gray-500">
                 Backlog ciclo (enviada): {n(data.ciclo_envio_retorno.backlog_enviada)} · CE marcado
                 envio: {n(data.ciclo_envio_retorno.ce_marcado_envio_hoje)}
+                {data.ciclo_envio_retorno.retornos_tabela_hoje != null
+                  ? ` · retornos tabela: ${n(data.ciclo_envio_retorno.retornos_tabela_hoje)}`
+                  : ''}
                 {data.ciclo_envio_retorno.nota ? ` · ${data.ciclo_envio_retorno.nota}` : ''}
               </p>
+            </div>
+          )}
+
+          {data?.curadoria_ce && (
+            <div className="mb-6">
+              <div className="mb-2 flex items-center gap-2 text-sm font-bold text-gray-800">
+                Curadoria CE consultável
+                <span className="text-[11px] font-normal text-gray-500">
+                  · só OS 1-* (sem nova_linha / Base TIM)
+                </span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <MiniKpi icon={AlertCircle} label="Sem order" janela="CE OS 1-*" value={n(data.curadoria_ce.sem_order)} />
+                <MiniKpi icon={AlertCircle} label="Sem ticket" janela="CE OS 1-*" value={n(data.curadoria_ce.sem_ticket)} />
+                <MiniKpi
+                  icon={XCircle}
+                  label="Cancelada s/ motivos"
+                  janela="curadoria"
+                  value={n(data.curadoria_ce.cancelada_sem_motivos)}
+                />
+                <MiniKpi
+                  icon={CheckCircle2}
+                  label="Motivos curados hoje"
+                  janela="BRT"
+                  value={n(data.curadoria_ce.cura_motivos_hoje)}
+                />
+              </div>
+              {data.fechamento && (
+                <p
+                  className={`mt-2 rounded-lg border px-3 py-2 text-xs ${
+                    data.fechamento.ok
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-red-200 bg-red-50 text-red-900'
+                  }`}
+                >
+                  <strong>Fechamento:</strong>{' '}
+                  {data.fechamento.ok ? 'números batem' : `quebra: ${(data.fechamento.quebra || []).join('; ')}`}
+                  {(data.fechamento.warn || []).length
+                    ? ` · avisos: ${(data.fechamento.warn || []).join('; ')}`
+                    : ''}
+                  {data.schema_metricas_version ? ` · schema ${data.schema_metricas_version}` : ''}
+                </p>
+              )}
+              {data.sms_motivos_ce && (data.sms_motivos_ce.total || 0) > 0 && (
+                <p className="mt-2 text-[11px] text-gray-500">
+                  Motivos SMS no CE consultável: {n(data.sms_motivos_ce.total)}
+                  {data.sms_motivos_ce.por_motivo
+                    ? ` (${Object.entries(data.sms_motivos_ce.por_motivo)
+                        .map(([k, v]) => `${k}: ${v}`)
+                        .join(' · ')})`
+                    : ''}
+                </p>
+              )}
             </div>
           )}
 

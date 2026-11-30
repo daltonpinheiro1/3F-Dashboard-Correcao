@@ -15,9 +15,14 @@ export type DisparosPayload = {
   ok?: boolean;
   error?: string;
   timestamp?: string;
+  dia_brt?: string;
+  dia_operacional_brt?: string;
+  anchors?: { inicio_dia_brt_iso?: string };
+  schema_metricas_version?: string;
   matrix_version?: string;
   matrix_version_tag?: string;
   taxa_sucesso_hoje?: string | null;
+  taxa_sucesso_fila?: string | null;
   execucoes_hoje?: number | null;
   periodo?: { mes?: string | null; escopo?: string; label?: string };
   disparos_dia?: {
@@ -48,10 +53,32 @@ export type DisparosPayload = {
     aceitos_hoje_total?: number;
     ce_marcado_envio_hoje?: number;
     retornos_hoje?: number;
+    retornos_tabela_hoje?: number;
     aguardando_retorno?: number;
     backlog_enviada?: number;
     aguardando_webhook_24h?: number;
     sla_atrasado_4h?: number;
+  } | null;
+  /** CE consultável (OS 1-*, ≠nova_linha) — espelho bot. */
+  curadoria_ce?: {
+    sem_order?: number;
+    sem_ticket?: number;
+    cancelada_sem_motivos?: number;
+    cura_motivos_hoje?: number;
+  } | null;
+  sms_motivos_ce?: {
+    total?: number;
+    por_motivo?: Record<string, number>;
+  } | null;
+  fechamento?: {
+    ok?: boolean;
+    quebra?: string[];
+    warn?: string[];
+    deltas?: Record<string, number | null>;
+  } | null;
+  universos?: {
+    consultavel?: string;
+    fora_consultavel?: string;
   } | null;
 };
 

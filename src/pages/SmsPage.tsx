@@ -218,10 +218,10 @@ export function SmsPage() {
       opMap[vend].total += 1;
       if (isComSms(i.sms_previo)) {
         opMap[vend].com_sms += 1;
-        if (isPortadoConsolidado(i)) opMap[vend].sucesso_com += 1;
+        if (isPortadoComBilhete(i)) opMap[vend].sucesso_com += 1;
       } else if (isSemSms(i.sms_previo)) {
         opMap[vend].sem_sms += 1;
-        if (isPortadoConsolidado(i)) opMap[vend].sucesso_sem += 1;
+        if (isPortadoComBilhete(i)) opMap[vend].sucesso_sem += 1;
       }
     });
     setOperadores(
@@ -391,10 +391,14 @@ export function SmsPage() {
           const prev = hojeByPid.get(pid);
           hojeByPid.set(pid, prev ? pickSmsMaisRecente(prev, row) : row);
         }
-        const retornoHojeItems = [...hojeByPid.values()].filter(isPortadoConsolidado);
-        const portadosHojeItems = retornoHojeItems.filter(isPortadoComBilhete);
-        const osSemBilheteHoje = retornoHojeItems.length - portadosHojeItems.length;
-        const propostasRetornoHoje = retornoHojeItems.length;
+        // Painel SMS consultável: só bilhete TIM (OS 1-* com ticket). Base TIM / OS
+        // Concluído sem bilhete não entra — não será reconsultado no ciclo.
+        const portadosHojeItems = [...hojeByPid.values()].filter(isPortadoComBilhete);
+        const foraConsultavelHoje = [...hojeByPid.values()].filter(
+          (i) => isPortadoConsolidado(i) && !isPortadoComBilhete(i),
+        ).length;
+        const osSemBilheteHoje = foraConsultavelHoje; // legado: Base TIM excluída do sucesso
+        const propostasRetornoHoje = portadosHojeItems.length;
         const portadosHoje = portadosHojeItems.length;
         const portadosHojeComSms = portadosHojeItems.filter((i) => isComSms(i.sms_previo)).length;
         const portadosHojeSemSms = portadosHojeItems.filter((i) => isSemSms(i.sms_previo)).length;
@@ -419,13 +423,13 @@ export function SmsPage() {
         const semSms = itemsComInfo.filter((i) => isSemSms(i.sms_previo)).length;
 
         const sucessoComSms = itemsComInfo.filter(
-          (i) => isComSms(i.sms_previo) && isPortadoConsolidado(i),
+          (i) => isComSms(i.sms_previo) && isPortadoComBilhete(i),
         ).length;
         const sucessoSemSms = itemsComInfo.filter(
-          (i) => isSemSms(i.sms_previo) && isPortadoConsolidado(i),
+          (i) => isSemSms(i.sms_previo) && isPortadoComBilhete(i),
         ).length;
         const sucessoSemInfo = items.filter(
-          (i) => isPortadoConsolidado(i) && !hasSmsInfo(i.sms_previo),
+          (i) => isPortadoComBilhete(i) && !hasSmsInfo(i.sms_previo),
         ).length;
         const insucessoComSms = itemsComInfo.filter(
           (i) => isComSms(i.sms_previo) && situacaoSms(i) === 'insucesso',
@@ -443,8 +447,8 @@ export function SmsPage() {
         const taxaSucessoComSms = comSms > 0 ? (sucessoComSms / comSms) * 100 : 0;
         const taxaSucessoSemSms = semSms > 0 ? (sucessoSemSms / semSms) * 100 : 0;
 
-        // Visão consolidada do período = acompanha o filtro
-        const totalSucesso = items.filter(isPortadoConsolidado).length;
+        // Sucesso consultável = bilhete (não Base TIM / OS sem ticket)
+        const totalSucesso = items.filter(isPortadoComBilhete).length;
         const pctPortadosConsolidado = total > 0 ? (totalSucesso / total) * 100 : 0;
         const totalAguardando = items.filter((i) => situacaoSms(i) === 'aguardando').length;
         const totalInsucesso = items.filter((i) => situacaoSms(i) === 'insucesso').length;
@@ -506,10 +510,10 @@ export function SmsPage() {
           supMap[key].total += 1;
           if (isComSms(i.sms_previo)) {
             supMap[key].com_sms += 1;
-            if (isPortadoConsolidado(i)) supMap[key].sucesso_com_sms += 1;
+            if (isPortadoComBilhete(i)) supMap[key].sucesso_com_sms += 1;
           } else if (isSemSms(i.sms_previo)) {
             supMap[key].sem_sms += 1;
-            if (isPortadoConsolidado(i)) supMap[key].sucesso_sem_sms += 1;
+            if (isPortadoComBilhete(i)) supMap[key].sucesso_sem_sms += 1;
           }
         });
 
@@ -827,19 +831,15 @@ export function SmsPage() {
                   {' '}propostas com retorno TIM hoje
                 </p>
                 <p className="text-xs text-gray-500 mt-1">
-                  Portado = ticket Portado, Falha Parcial ou Ativo. OS Concluído sem ticket não entra.
-                  {stats.osSemBilheteHoje > 0 && (
-                    <>
-                      {' '}
-                      {stats.osSemBilheteHoje} com OS Concluído sem bilhete{' '}
-                      <span className="font-semibold">não entram</span>.
-                    </>
-                  )}
-                  {' '}
+                  Só ciclo consultável (bilhete TIM). Base TIM / OS sem bilhete / nova_linha não
+                  entram neste painel
+                  {stats.osSemBilheteHoje > 0
+                    ? ` (${stats.osSemBilheteHoje} fora do consultável ocultos)`
+                    : ''}
+                  .{' '}
                   <Link to="/disparos" className="text-emerald-800 font-semibold underline underline-offset-2">
                     Ver Disparos
                   </Link>
-                  {' · '}Disparos conta só ticket = Portado.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 lg:w-80">

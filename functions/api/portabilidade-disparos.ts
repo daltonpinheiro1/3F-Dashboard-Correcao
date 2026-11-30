@@ -192,6 +192,9 @@ async function frescorTickets(cfg: { url: string; key: string }, agora: Date) {
   }
 }
 
+/** Schema alinhado ao bot (`app/core/dia_brt.py`). */
+const SCHEMA_METRICAS_VERSION = '2026.11.28';
+
 /** Aceite do POST (fila isValid) vs bilhete/webhook (CE) — mesma semântica do bot. */
 async function cicloEnvioRetorno(
   cfg: { url: string; key: string },
@@ -220,6 +223,7 @@ async function cicloEnvioRetorno(
     const aceitos_hoje = Object.fromEntries(aceitosEntries) as Record<string, number>;
     const [
       retornos_hoje,
+      retornos_tabela_hoje,
       backlog_enviada,
       aguardando_webhook_24h,
       sla_atrasado_4h,
@@ -230,6 +234,7 @@ async function cicloEnvioRetorno(
         { order_number: 'like.1-*', ultimo_retorno_em: `gte.${hoje}` },
         'consultas_enviadas_pos_aceite',
       ),
+      sbCount(cfg, { created_at: `gte.${hoje}` }, 'retornos_reprocessamento').catch(() => 0),
       sbCount(cfg, ceBase, 'consultas_enviadas_pos_aceite'),
       sbCount(cfg, { ...ceBase, enviada_em: `gte.${h24}` }, 'consultas_enviadas_pos_aceite'),
       sbCount(
@@ -244,11 +249,13 @@ async function cicloEnvioRetorno(
       ).catch(() => 0),
     ]);
     return {
-      nota: 'aceite=isValid na fila; bilhete=webhook/CE; sla=enviada 4-24h sem retorno',
+      nota:
+        'aceite=isValid na fila; bilhete=webhook/CE (retornos_hoje); retornos_tabela_hoje=linhas retornos_reprocessamento; âncora=início dia BRT',
       aceitos_hoje,
       aceitos_hoje_total: Object.values(aceitos_hoje).reduce((a, b) => a + b, 0),
       ce_marcado_envio_hoje,
       retornos_hoje,
+      retornos_tabela_hoje,
       aguardando_retorno: backlog_enviada,
       backlog_enviada,
       aguardando_webhook_24h,
@@ -257,6 +264,103 @@ async function cicloEnvioRetorno(
   } catch {
     return null;
   }
+}
+
+/** Estoque CE consultável (OS 1-*, sem nova_linha) — espelho bot `_curadoria_ce`. */
+async function curadoriaCe(cfg: { url: string; key: string }, hoje: string) {
+  const base = {
+    order_number: 'like.1-*',
+    status: 'not.in.(nova_linha)',
+  };
+  try {
+    const [sem_order, sem_ticket, cancelada_sem_motivos, cura_motivos_hoje] = await Promise.all([
+      sbCount(cfg, { ...base, or: '(order_status.is.null,order_status.eq.)' }, 'consultas_enviadas_pos_aceite'),
+      sbCount(cfg, { ...base, or: '(ticket_status.is.null,ticket_status.eq.)' }, 'consultas_enviadas_pos_aceite'),
+      sbCount(
+        cfg,
+        {
+          ...base,
+          ticket_status: 'eq.Portabilidade Cancelada',
+          and: '(or(motivo_recusa.is.null,motivo_recusa.eq.),or(motivo_cancelamento.is.null,motivo_cancelamento.eq.))',
+        },
+        'consultas_enviadas_pos_aceite',
+      ),
+      sbCount(
+        cfg,
+        {
+          ultimo_retorno_em: `gte.${hoje}`,
+          or: '(and(motivo_recusa.not.is.null,motivo_recusa.neq.),and(motivo_cancelamento.not.is.null,motivo_cancelamento.neq.))',
+        },
+        'consultas_enviadas_pos_aceite',
+      ),
+    ]);
+    return { sem_order, sem_ticket, cancelada_sem_motivos, cura_motivos_hoje };
+  } catch {
+    return null;
+  }
+}
+
+/** Motivos de jornada SMS no CE consultável (OS 1-*). */
+async function smsMotivosCe(cfg: { url: string; key: string }) {
+  const base = { order_number: 'like.1-*', status: 'not.in.(nova_linha)' };
+  try {
+    const patterns: [string, string][] = [
+      ['Sem Resposta do SMS do Cliente', '*Sem Resposta*SMS*'],
+      ['Rejeição do Cliente via SMS', '*Rejei*via SMS*'],
+    ];
+    const por_motivo: Record<string, number> = {};
+    let total = 0;
+    for (const [label, pat] of patterns) {
+      const n = await sbCount(
+        cfg,
+        {
+          ...base,
+          or: `(motivo_recusa.ilike.${pat},motivo_cancelamento.ilike.${pat})`,
+        },
+        'consultas_enviadas_pos_aceite',
+      );
+      por_motivo[label] = n;
+      total += n;
+    }
+    return { total, por_motivo };
+  } catch {
+    return null;
+  }
+}
+
+function fechamentoLocal(input: {
+  ciclo: Awaited<ReturnType<typeof cicloEnvioRetorno>>;
+  curadoria: Awaited<ReturnType<typeof curadoriaCe>>;
+  consultConcluidas: number;
+}): { ok: boolean; quebra: string[]; warn: string[]; deltas: Record<string, number | null> } {
+  const quebra: string[] = [];
+  const warn: string[] = [];
+  const ciclo = input.ciclo;
+  const curadoria = input.curadoria;
+  const aceitos = ciclo?.aceitos_hoje_total ?? 0;
+  const concl = input.consultConcluidas;
+  if (aceitos > concl) {
+    quebra.push(`E_aceitos_gt_concluidas aceitos=${aceitos} concl=${concl}`);
+  }
+  const retCe = ciclo?.retornos_hoje ?? 0;
+  const retTab = ciclo?.retornos_tabela_hoje ?? 0;
+  const ratio = retTab ? Math.round((retCe / retTab) * 1000) / 1000 : null;
+  if (retTab && retCe && Math.abs(retCe - retTab) > Math.max(50, Math.floor(0.5 * retTab))) {
+    warn.push(`W_retornos_ratio ce=${retCe} tabela=${retTab} ratio=${ratio}`);
+  }
+  return {
+    ok: quebra.length === 0,
+    quebra,
+    warn,
+    deltas: {
+      consult_concluidas: concl,
+      aceitos_hoje_total: aceitos,
+      cancelada_sem_motivos: curadoria?.cancelada_sem_motivos ?? null,
+      retornos_hoje: retCe,
+      retornos_tabela_hoje: retTab,
+      retornos_ratio: ratio,
+    },
+  };
 }
 
 async function buildPainel(cfg: { url: string; key: string }, env: EnvAuth, mesYm?: string) {
@@ -279,6 +383,8 @@ async function buildPainel(cfg: { url: string; key: string }, env: EnvAuth, mesY
       : [];
   const frescorPromise = frescorTickets(cfg, agora);
   const cicloPromise = cicloEnvioRetorno(cfg, hoje, agora);
+  const curadoriaPromise = curadoriaCe(cfg, hoje);
+  const smsMotivosPromise = smsMotivosCe(cfg);
   const snapPromise: Promise<SomaSnapshots | null> = diasSnapshot.length
     ? lerSnapshotsDias(env, diasSnapshot)
     : Promise.resolve(null);
@@ -439,11 +545,27 @@ async function buildPainel(cfg: { url: string; key: string }, env: EnvAuth, mesY
   const totalExec = okPeriodo + nokPeriodo;
   const taxa = totalExec > 0 ? Math.round((okPeriodo / totalExec) * 1000) / 10 : 0;
 
+  const [frescor_tickets, ciclo_envio_retorno, curadoria_ce, sms_motivos_ce] = await Promise.all([
+    frescorPromise,
+    cicloPromise,
+    curadoriaPromise,
+    smsMotivosPromise,
+  ]);
+  const consultConcluidas = por_acao.consult?.concluidas_hoje ?? 0;
+  const fechamento = fechamentoLocal({
+    ciclo: ciclo_envio_retorno,
+    curadoria: curadoria_ce,
+    consultConcluidas,
+  });
+
   return {
     ok: true,
     fonte: 'supabase:fila_acoes_portabilidade',
     timestamp: agora.toISOString(),
+    dia_brt: hoje.slice(0, 10),
     dia_operacional_brt: hoje,
+    anchors: { inicio_dia_brt_iso: hoje },
+    schema_metricas_version: SCHEMA_METRICAS_VERSION,
     periodo: {
       mes: bounds?.label || null,
       inicio: periodoStart,
@@ -454,6 +576,7 @@ async function buildPainel(cfg: { url: string; key: string }, env: EnvAuth, mesY
     matrix_version: mxHint.matrix_version,
     matrix_version_tag: mxHint.matrix_version_tag,
     taxa_sucesso_hoje: `${taxa}%`,
+    taxa_sucesso_fila: `${taxa}%`,
     execucoes_hoje: totalExec,
     pendentes_amostra_truncada: truncated,
     pendentes_leitura: {
@@ -470,8 +593,15 @@ async function buildPainel(cfg: { url: string; key: string }, env: EnvAuth, mesY
     },
     totais_mes: totaisMes,
     cobertura_mes: cobertura,
-    frescor_tickets: await frescorPromise,
-    ciclo_envio_retorno: await cicloPromise,
+    frescor_tickets,
+    ciclo_envio_retorno,
+    curadoria_ce,
+    sms_motivos_ce,
+    fechamento,
+    universos: {
+      consultavel: 'OS 1-* e status≠nova_linha — único escopo de reconsulta/curadoria',
+      fora_consultavel: 'Base TIM (OS fim sem bilhete), pré-OS e nova_linha — não exibir como ciclo consultável',
+    },
     /** @deprecated use totais_ao_vivo */
     totais: {
       pendentes: pendentesAoVivo,
@@ -486,7 +616,7 @@ async function buildPainel(cfg: { url: string; key: string }, env: EnvAuth, mesY
     disparos_dia: {
       nota: escopoMes
         ? `Execuções/enfileiramento no mês ${bounds!.label}: últimos ${JANELA_LIVE_DIAS} dias ao vivo na fila + dias anteriores do snapshot diário (a fila guarda finalizadas só 7 dias). Pendentes/janela 08h = ao vivo.`
-        : 'Pendentes na janela 08h BRT são o lote de véspera — não confundir com ausência de disparo. Dia = BRT.',
+        : 'Pendentes na janela 08h BRT são o lote de véspera — não confundir com ausência de disparo. Dia = BRT. Curadoria só OS 1-*.',
       agora_utc: agora.toISOString(),
       por_acao,
     },

@@ -63,11 +63,12 @@ describe('scoreTimExplain', () => {
     });
     expect(clienteTim).toBe(true);
     expect(factors[0].code).toBe('BASE_TIM_ATIVA');
-    expect(factors[0].detail).toMatch(/portabilidade/i);
+    expect(factors[0].detail).toMatch(/ativo/i);
+    expect(factors[0].detail).toMatch(/nova linha|outro/i);
     expect(headline).toMatch(/ativo/i);
   });
 
-  it('BASE_TIM com score destaca nova linha', () => {
+  it('BASE_TIM com score destaca nova linha / outro número', () => {
     const { factors, headline, scoreNovaLinha } = explainScoreOutcome({
       status: 'REJECTED',
       outcome_code: 'BASE_TIM_ATIVA',
@@ -78,7 +79,8 @@ describe('scoreTimExplain', () => {
     expect(headline).toMatch(/nova linha/i);
     const nova = factors.find((f) => f.code === 'SCORE_NOVA_LINHA');
     expect(nova?.title).toMatch(/179/);
-    expect(nova?.cta).toMatch(/nova linha/i);
+    expect(nova?.title).toMatch(/outro/i);
+    expect(nova?.cta).toMatch(/ativo/i);
   });
 
   it('score aprovado mantém SCORE_APROVADO para o painel', () => {

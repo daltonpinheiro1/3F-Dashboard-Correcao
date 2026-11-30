@@ -64,7 +64,7 @@ const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
   BASE_TIM_ATIVA: {
     title: 'Já ativo na base TIM',
     detail:
-      'Número da simulação já Ativo em «Selecione o Número» — portabilidade deste MSISDN rejeitada.',
+      'Número da simulação já Ativo — não porta este MSISDN. Score do CPF serve para nova linha ou outro número.',
   },
   TELA_INICIAL_SEM_CONTA: {
     title: 'Tela inicial sem conta',
@@ -186,10 +186,10 @@ export function explainScoreOutcome(opts: {
   if (scoreNovaLinha != null) {
     factors.push({
       code: 'SCORE_NOVA_LINHA',
-      title: `Score ${scoreNovaLinha} para nova linha`,
+      title: `Score ${scoreNovaLinha} (nova linha / outro número)`,
       detail:
-        'Portabilidade deste MSISDN rejeitada (já Ativo), mas há score Crivo utilizável para oferta de nova linha.',
-      cta: 'Não use este score para portar o número ativo — só para nova linha.',
+        'Este MSISDN já está Ativo na TIM, mas o score é do CPF — use para nova linha ou portabilidade de outro número.',
+      cta: 'Não use este score para portar o número que já está ativo.',
     });
   }
 
@@ -219,7 +219,7 @@ export function explainScoreOutcome(opts: {
         : status || 'Resultado');
 
   if (hasBaseTim && scoreNovaLinha != null) {
-    headline = `Base TIM · score ${scoreNovaLinha} (nova linha)`;
+    headline = `Base TIM · score ${scoreNovaLinha} (nova linha / outro nº)`;
   }
 
   // Até 4: Cliente TIM + 2 restrições + score nova linha.

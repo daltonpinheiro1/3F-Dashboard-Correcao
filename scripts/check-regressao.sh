@@ -59,8 +59,17 @@ fi
 [[ -f supabase/migrations/037_toutbox_entrega.sql ]] || fail "migration 037 toutbox_entrega ausente"
 "$RG" -q "mergeToutbox" functions/_lib/cuboAggregates.ts || fail "cubo deve agregar chip Toutbox sem misturar SMS"
 "$RG" -q "consolidarPausasSupervisor" src/pages/OperacaoPage.tsx || fail "Operação deve consolidar pausas/tempos por supervisor"
+"$RG" -q "tbxSemRastreio" src/pages/DashboardPage.tsx || fail "Dashboard deve exibir sem rastreio Toutbox (não só enviados)"
+"$RG" -q "tbx_sem_rastreio" functions/_lib/cuboAggregates.ts || fail "cubo deve contar tbx_sem_rastreio"
 if "$RG" -q "toutbox_entrega" scripts/sync_sms_eficiencia.py 2>/dev/null; then
   fail "SMS não pode gravar toutbox_entrega"
+fi
+# Sync Toutbox vive na VM (bot_processamento); se o arquivo estiver espelhado no repo, bloqueia o buraco ASC 40k.
+if [[ -f scripts/sync_toutbox_entrega.py ]]; then
+  "$RG" -q "teto_por_dia" scripts/sync_toutbox_entrega.py || fail "sync_toutbox_entrega deve paginar dia a dia (teto_por_dia)"
+  if "$RG" -q "while offset < 40_000" scripts/sync_toutbox_entrega.py; then
+    fail "sync_toutbox_entrega não pode usar teto global ASC 40k (zera logística do dia)"
+  fi
 fi
 
 if "$RG" -n "create_dashboard_user" src/pages/UsuariosPage.tsx 2>/dev/null | "$RG" -v 'by_session' >/dev/null; then

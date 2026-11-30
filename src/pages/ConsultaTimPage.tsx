@@ -397,8 +397,7 @@ export function ConsultaTimPage() {
       lastCompleteCpfRef.current = applied.lastCompleteCpf;
       if (applied.clearUi) {
         const cpfKeep = applied.form.cpf.replace(/\D/g, '');
-        // breakPair zera CPF/cadastro (anti-reaproveitamento) → limpa cache.
-        // Edição leve do celular com o mesmo CPF completo → mantém o card.
+        // Troca de celular mantém CPF; limpa cache só se não houver CPF completo.
         const keepCache = cpfKeep.length === 11;
         queueMicrotask(() =>
           resetConsultaUi({ clearCacheOffer: !keepCache }),
@@ -578,6 +577,11 @@ export function ConsultaTimPage() {
     lastCompleteCpfRef.current = form.cpf.replace(/\D/g, '');
     lastCompletePhoneRef.current = phoneDigits(form.telefone);
     setLoading(true);
+    window.requestAnimationFrame(() => {
+      document
+        .getElementById(`${formId}-consulta-progress`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
 
     const clearTransientUi = () => {
       setResult(null);
@@ -797,7 +801,7 @@ export function ConsultaTimPage() {
     setPhoneTouched(false);
     modalOpenedForRef.current = null;
     window.requestAnimationFrame(() => {
-      document.getElementById(`${formId}-tel`)?.focus();
+      document.getElementById(`${formId}-cpf`)?.focus();
     });
   };
 
@@ -904,7 +908,7 @@ export function ConsultaTimPage() {
             <div className="min-w-0 flex-1">
               <p className="text-white font-semibold tracking-tight">Análise Score TIM</p>
               <p className="text-sm text-blue-100/90">
-                Celular define a regional do PDV · CPF só para o Crivo
+                CPF no Crivo · celular define o PDV (pode trocar o número na reconsulta)
               </p>
             </div>
             {phoneOk && ufHint && (
@@ -1146,6 +1150,59 @@ export function ConsultaTimPage() {
           {/* Só rede bloqueia o form inteiro. Em loading o Cancelar precisa permanecer clicável. */}
           <fieldset disabled={networkBlocked} className="contents">
           <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor={`${formId}-cpf`} className="mb-1.5 block text-sm font-medium text-slate-700">
+                CPF
+              </label>
+              <input
+                id={`${formId}-cpf`}
+                className="input-field tracking-wide"
+                value={form.cpf}
+                onChange={(ev) => onCpfChange(ev.target.value)}
+                onBlur={(ev) => void onCpfBlur(ev.currentTarget.value)}
+                placeholder="000.000.000-00"
+                required
+                autoComplete="off"
+                inputMode="numeric"
+                autoFocus
+                aria-invalid={cpfFieldError ? true : undefined}
+                aria-describedby={
+                  cpfFieldError ? `${formId}-cpf-error` : `${formId}-cpf-hint`
+                }
+              />
+              {cpfFieldError ? (
+                <p
+                  id={`${formId}-cpf-error`}
+                  className="mt-1.5 text-xs font-medium text-rose-600"
+                  role="alert"
+                >
+                  {cpfFieldError}
+                </p>
+              ) : (
+                <p id={`${formId}-cpf-hint`} className="mt-1.5 text-xs text-slate-500">
+                  Preencha o CPF primeiro — o celular pode mudar na reconsulta.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-sm font-medium text-slate-700">UF (pelo DDD)</span>
+              <div
+                className="input-field flex items-center gap-2 bg-slate-50 text-slate-700"
+                aria-live="polite"
+              >
+                <MapPin className="h-4 w-4 text-blue-600 shrink-0" aria-hidden />
+                {ufHint ? (
+                  <span className="font-semibold tracking-wide">
+                    {ufHint}
+                    <span className="ml-2 font-normal text-slate-500">DDD {ddd}</span>
+                  </span>
+                ) : (
+                  <span className="text-slate-400">Preencha o celular</span>
+                )}
+              </div>
+            </div>
+
             <div className="sm:col-span-2">
               <label htmlFor={`${formId}-tel`} className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700">
                 <Phone className="h-3.5 w-3.5 text-blue-600" aria-hidden />
@@ -1183,52 +1240,6 @@ export function ConsultaTimPage() {
                     : 'DDD + 9 dígitos. A regional do PDV sai do DDD — CEP não é necessário.'}
                 </p>
               )}
-            </div>
-
-            <div>
-              <label htmlFor={`${formId}-cpf`} className="mb-1.5 block text-sm font-medium text-slate-700">
-                CPF
-              </label>
-              <input
-                id={`${formId}-cpf`}
-                className="input-field tracking-wide"
-                value={form.cpf}
-                onChange={(ev) => onCpfChange(ev.target.value)}
-                onBlur={(ev) => void onCpfBlur(ev.currentTarget.value)}
-                placeholder="000.000.000-00"
-                required
-                autoComplete="off"
-                inputMode="numeric"
-                aria-invalid={cpfFieldError ? true : undefined}
-                aria-describedby={cpfFieldError ? `${formId}-cpf-error` : undefined}
-              />
-              {cpfFieldError && (
-                <p
-                  id={`${formId}-cpf-error`}
-                  className="mt-1.5 text-xs font-medium text-rose-600"
-                  role="alert"
-                >
-                  {cpfFieldError}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <span className="mb-1.5 block text-sm font-medium text-slate-700">UF (pelo DDD)</span>
-              <div
-                className="input-field flex items-center gap-2 bg-slate-50 text-slate-700"
-                aria-live="polite"
-              >
-                <MapPin className="h-4 w-4 text-blue-600 shrink-0" aria-hidden />
-                {ufHint ? (
-                  <span className="font-semibold tracking-wide">
-                    {ufHint}
-                    <span className="ml-2 font-normal text-slate-500">DDD {ddd}</span>
-                  </span>
-                ) : (
-                  <span className="text-slate-400">Preencha o celular</span>
-                )}
-              </div>
             </div>
 
             <div className="sm:col-span-2">
@@ -1315,14 +1326,33 @@ export function ConsultaTimPage() {
 
           {loading && (
             <div
-              className="overflow-hidden rounded-xl bg-slate-100/80 fade-slide-up"
-              role="progressbar"
-              aria-label="Aguardando resposta do Crivo"
+              id={`${formId}-consulta-progress`}
+              className="space-y-2 rounded-xl bg-blue-50/90 px-3 py-3 ring-1 ring-blue-100 fade-slide-up"
             >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-blue-950">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-600" aria-hidden />
+                  <span className="font-medium">
+                    {queueWaitLabel(waitProgress) || 'Consultando Crivo…'}
+                  </span>
+                </div>
+                {phoneOk && ufHint && (
+                  <span className="text-xs text-blue-800/80">
+                    {ufHint} · DDD {ddd}
+                  </span>
+                )}
+              </div>
               <div
-                className="h-1 origin-left rounded-xl bg-gradient-to-r from-blue-500 via-sky-400 to-blue-600"
-                style={{ animation: 'rr-tv-progress 2.4s linear infinite' }}
-              />
+                className="h-2 w-full overflow-hidden rounded-full bg-blue-100"
+                role="progressbar"
+                aria-label="Aguardando resposta do Crivo"
+                aria-busy="true"
+              >
+                <div
+                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-blue-600 via-sky-400 to-blue-600"
+                  style={{ animation: 'rr-tv-progress 2.4s linear infinite' }}
+                />
+              </div>
             </div>
           )}
           </fieldset>

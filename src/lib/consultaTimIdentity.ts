@@ -1,11 +1,11 @@
 /**
- * Regras de identidade Consulta TIM (segurança + UX de preenchimento).
+ * Regras de identidade Consulta TIM (segurança + UX).
  *
- * - Preenchimento inicial: celular e CPF convivem.
- * - Após consulta (identityBound) ou troca entre identidades já vistas/completas:
- *   mudar um zera o outro (não reaproveitar telefone fixo com vários CPFs).
- * - Editar um campo completo (apagar dígitos) não zera o outro imediatamente;
- *   ao fechar outro CPF/telefone completo diferente do último completo, quebra o par.
+ * CPF é o âncora (imutável na consulta):
+ * - Trocar / reconsultar com outro celular mantém o CPF e o cadastro.
+ * - Trocar para outro CPF completo (ou apagar CPF completo) zera o celular
+ *   e o cadastro — evita reaproveitar o mesmo número em vários CPFs.
+ * - Preenchimento inicial: CPF e celular convivem (ordem sugerida: CPF → celular).
  */
 
 export type ConsultaTimIdentityForm = {
@@ -55,7 +55,6 @@ export function applyPhoneIdentityChange(input: {
     identityBound,
     lastCompletePhone,
     lastCompleteCpf,
-    isValidPhone,
   } = input;
 
   if (nextDigits === prevDigits) {
@@ -68,35 +67,18 @@ export function applyPhoneIdentityChange(input: {
     };
   }
 
-  const prevComplete = isValidPhone(prev.telefone);
-  const nextComplete = isValidPhone(nextFormatted);
+  const nextComplete = input.isValidPhone(nextFormatted);
   const nextEmpty = nextDigits.length === 0;
-  const switchedComplete =
-    nextComplete &&
-    Boolean(lastCompletePhone) &&
-    nextDigits !== lastCompletePhone;
+  const nextLastPhone = nextComplete
+    ? nextDigits
+    : nextEmpty
+      ? ''
+      : lastCompletePhone;
 
-  const breakPair =
-    identityBound ||
-    (prevComplete && (nextEmpty || nextComplete)) ||
-    switchedComplete;
-
-  const nextLastPhone = nextComplete ? nextDigits : nextEmpty ? '' : lastCompletePhone;
-  const nextLastCpf = breakPair ? '' : lastCompleteCpf;
-
-  if (breakPair) {
-    return {
-      form: emptyCadastro({ telefone: nextFormatted, cpf: '' }),
-      identityBound: false,
-      lastCompletePhone: nextLastPhone,
-      lastCompleteCpf: nextLastCpf,
-      clearUi: true,
-    };
-  }
-
+  // Celular muda livremente: CPF permanece (reconsulta / outro MSISDN).
   return {
     form: { ...prev, telefone: nextFormatted },
-    identityBound,
+    identityBound: false,
     lastCompletePhone: nextLastPhone,
     lastCompleteCpf,
     clearUi: true,
@@ -135,30 +117,34 @@ export function applyCpfIdentityChange(input: {
   const prevComplete = prevDigits.length === 11;
   const nextComplete = nextDigits.length === 11;
   const nextEmpty = nextDigits.length === 0;
-  const switchedComplete =
+  const switchedToOtherCpf =
     nextComplete && Boolean(lastCompleteCpf) && nextDigits !== lastCompleteCpf;
 
-  const breakPair =
-    identityBound ||
-    (prevComplete && (nextEmpty || nextComplete)) ||
-    switchedComplete;
+  // Zera celular só quando a identidade CPF muda de fato.
+  const clearPhone =
+    (nextEmpty && (prevComplete || Boolean(lastCompleteCpf) || identityBound)) ||
+    switchedToOtherCpf;
 
-  const nextLastCpf = nextComplete ? nextDigits : nextEmpty ? '' : lastCompleteCpf;
-  const nextLastPhone = breakPair ? '' : lastCompletePhone;
+  const nextLastCpf = nextComplete
+    ? nextDigits
+    : nextEmpty
+      ? ''
+      : lastCompleteCpf;
 
-  if (breakPair) {
+  if (clearPhone) {
     return {
       form: emptyCadastro({ cpf: nextFormatted, telefone: '' }),
       identityBound: false,
       lastCompleteCpf: nextLastCpf,
-      lastCompletePhone: nextLastPhone,
+      lastCompletePhone: '',
       clearUi: true,
     };
   }
 
+  // Mesmo CPF (1ª digitação ou tipagem parcial): mantém celular e cadastro.
   return {
-    form: emptyCadastro({ telefone: prev.telefone, cpf: nextFormatted }),
-    identityBound,
+    form: { ...prev, cpf: nextFormatted },
+    identityBound: false,
     lastCompleteCpf: nextLastCpf,
     lastCompletePhone,
     clearUi: true,

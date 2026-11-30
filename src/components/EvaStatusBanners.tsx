@@ -1,4 +1,5 @@
 import { AlertTriangle, History, Radio } from 'lucide-react';
+import { rotuloFaltandoEva } from '../lib/evaCalendario';
 import { isEvaDbDown, labelCampanhaOp, type CampanhaOp, type EvaPayload } from '../lib/evaDash';
 
 /** Chip persistente: modo + período + campanha (diagnóstico em 1 s). */
@@ -66,6 +67,22 @@ export function EvaSqlDownBanner(props: {
   );
 }
 
+/** Banner de dias sem hist — separa domingo/feriado de buraco em dia útil. */
+export function EvaFaltandoBanner(props: { faltando: string[]; className?: string }) {
+  if (!props.faltando.length) return null;
+  return (
+    <div
+      className={
+        props.className ||
+        'mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800'
+      }
+      role="status"
+    >
+      {rotuloFaltandoEva(props.faltando)}.
+    </div>
+  );
+}
+
 /** Histórico sem nenhum dia carregado — não confundir com operação zerada. */
 export function EvaHistVazio(props: {
   dateFrom: string;
@@ -75,6 +92,7 @@ export function EvaHistVazio(props: {
   onLimpar?: () => void;
 }) {
   const n = props.faltando.length;
+  const detalhe = n > 0 ? rotuloFaltandoEva(props.faltando) : 'período inválido ou ainda sem selagem';
   return (
     <div
       className="card p-8 mb-6 text-center border border-indigo-200 bg-indigo-50/60"
@@ -84,16 +102,9 @@ export function EvaHistVazio(props: {
       <History size={28} className="mx-auto text-indigo-600 mb-3" aria-hidden />
       <h2 className="text-base font-bold text-indigo-950">Nenhum snapshot no período</h2>
       <p className="text-sm text-indigo-900/80 mt-2 max-w-lg mx-auto">
-        Histórico {props.dateFrom} → {props.dateTo}
-        {n > 0 ? ` · ${n} dia(s) sem arquivo gerencial` : ' · período inválido ou ainda sem selagem'}.
-        Isto não significa piso operacional zero — use <strong>Ao vivo</strong> para o dia corrente.
+        Histórico {props.dateFrom} → {props.dateTo} · {detalhe}. Isto não significa piso operacional
+        zero — use <strong>Ao vivo</strong> para o dia corrente.
       </p>
-      {n > 0 && (
-        <p className="text-xs text-indigo-800/70 mt-2">
-          Ex.: {props.faltando.slice(0, 5).join(', ')}
-          {n > 5 ? '…' : ''}
-        </p>
-      )}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
         <button type="button" onClick={props.onIrAoVivo} className="btn-primary text-sm py-2 px-4">
           Ir para Ao vivo

@@ -61,6 +61,8 @@ zerados sob busca, com aviso âmbar.
 - Heatmap sem payload: `dia=''` (não inventar hoje BRT).
 - Guards: `EvaHistVazio` nas 4 páginas, `Coleta SQL EVA pausada`, teste
   `propaga erro HTTP do live do dia aberto`, `heatmap sem payload não inventa dia`.
+- Faltantes tipados (`EvaFaltandoBanner` / `rotuloFaltandoEva`): domingo/feriado ≠
+  buraco de sync; hoje aponta para Ao vivo.
 
 ## 5. Discagens: filtro de hora
 

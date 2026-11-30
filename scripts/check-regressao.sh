@@ -861,6 +861,10 @@ fi
 "$RG" -F -q "isEvaDbDown" src/lib/evaDash.ts || fail "helper isEvaDbDown ausente"
 "$RG" -F -q "heatmap sem payload não inventa dia de hoje" src/lib/operacaoVisoes.test.ts || fail "teste heatmap dia vazio ausente"
 "$RG" -F -q "propaga erro HTTP do live do dia aberto" src/lib/evaDash.fetchDia.test.ts || fail "teste fetchEvaDia live 401 ausente"
+"$RG" -F -q "particionarFaltandoEva" src/lib/evaCalendario.ts || fail "calendário EVA faltantes ausente"
+"$RG" -F -q "EvaFaltandoBanner" src/pages/OperacaoPage.tsx || fail "Operação: banner faltantes tipados"
+"$RG" -F -q "EvaFaltandoBanner" src/pages/ChamadasPage.tsx || fail "Chamadas: banner faltantes tipados"
+"$RG" -F -q "reconhece feriado fixo Consciência Negra" src/lib/evaCalendario.test.ts || fail "teste calendário EVA ausente"
 # Trecho do dia aberto: fetchEvaLive(...).then — sem .catch(() => null).
 bloco_live=$("$RG" -A8 -n "if \(fonteDoDia\(dia\) === 'live'\)" src/lib/evaDash.ts || true)
 echo "$bloco_live" | "$RG" -q "fetchEvaLive\(signal\)\.then" || fail "fetchEvaDia live deve usar fetchEvaLive().then"

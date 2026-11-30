@@ -26,7 +26,7 @@ import {
 import { AdminLayout } from '../components/AdminLayout';
 import { ChipBar, SegControl, TabBar } from '../components/ui';
 import { SortTh } from '../components/SortTh';
-import { EvaHistVazio, EvaModoResumo } from '../components/EvaStatusBanners';
+import { EvaFaltandoBanner, EvaHistVazio, EvaModoResumo } from '../components/EvaStatusBanners';
 import { StaleDataBanner } from '../components/StaleDataBanner';
 import { DiscagensPulse } from '../components/discagens/DiscagensPulse';
 import { auditTabsVsJornada, dropTotalCanonico } from '../lib/chamadasVisoes';
@@ -1711,10 +1711,10 @@ export function DiscagensPage() {
         </div>
       )}
       {tab === 'hist' && histFaltando.length > 0 && hist.length > 0 && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800" role="status">
-          Histórico incompleto: {histFaltando.length} dia(s) sem arquivo ({histFaltando.slice(0, 5).join(', ')}
-          {histFaltando.length > 5 ? '…' : ''}). Totais podem estar subestimados.
-        </div>
+        <EvaFaltandoBanner
+          faltando={histFaltando}
+          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800"
+        />
       )}
 
       {fetchError && (

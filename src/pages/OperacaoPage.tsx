@@ -19,7 +19,7 @@ import { OperadorFicha } from '../components/OperadorFicha';
 import { OperacaoPulse } from '../components/operacao/OperacaoPulse';
 import { OperacaoHeatmap } from '../components/operacao/OperacaoHeatmap';
 import { OperacaoTrilha } from '../components/operacao/OperacaoTrilha';
-import { EvaHistVazio, EvaModoResumo } from '../components/EvaStatusBanners';
+import { EvaFaltandoBanner, EvaHistVazio, EvaModoResumo } from '../components/EvaStatusBanners';
 import { StaleDataBanner } from '../components/StaleDataBanner';
 import { alertasFolego, fetchMailingSaude } from '../lib/mailingSaude';
 import type { MailingRecomendacao } from '../../shared/contracts/mailing';
@@ -774,12 +774,7 @@ export function OperacaoPage() {
         </div>
       )}
 
-      {tab === 'hist' && histFaltando.length > 0 && (
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Histórico gerencial ainda sem {histFaltando.length} dia(s) no período (ex.: {histFaltando.slice(0, 3).join(', ')}
-          {histFaltando.length > 3 ? '…' : ''}). Snapshots vêm do sync do próprio dia; D-1 ausente é refeito na madrugada via EVA reports.
-        </div>
-      )}
+      {tab === 'hist' && <EvaFaltandoBanner faltando={histFaltando} />}
 
       {isLoading ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

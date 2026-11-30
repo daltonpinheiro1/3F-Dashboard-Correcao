@@ -1156,7 +1156,7 @@ export function ConsultaTimPage() {
               </label>
               <input
                 id={`${formId}-cpf`}
-                className="input-field tracking-wide"
+                className={`input-field tracking-wide${cpfFieldError ? ' border-rose-500 bg-rose-50/50' : ''}`}
                 value={form.cpf}
                 onChange={(ev) => onCpfChange(ev.target.value)}
                 onBlur={(ev) => void onCpfBlur(ev.currentTarget.value)}
@@ -1210,7 +1210,7 @@ export function ConsultaTimPage() {
               </label>
               <input
                 id={`${formId}-tel`}
-                className="input-field tracking-wide"
+                className={`input-field tracking-wide${phoneFieldError ? ' border-rose-500 bg-rose-50/50' : ''}`}
                 value={form.telefone}
                 onChange={(ev) => onPhoneChange(ev.target.value)}
                 onBlur={() => setPhoneTouched(true)}
@@ -1236,7 +1236,7 @@ export function ConsultaTimPage() {
               ) : (
                 <p id={`${formId}-tel-hint`} className="mt-1.5 text-xs text-slate-500">
                   {ddd === '11'
-                    ? 'SP (11): DDD + 8 ou 9 dígitos. A regional do PDV sai do DDD.'
+                    ? 'SP (11): DDD + 8 ou 9 dígitos — nono dígito opcional. PDV pelo DDD.'
                     : 'DDD + 9 dígitos. A regional do PDV sai do DDD — CEP não é necessário.'}
                 </p>
               )}

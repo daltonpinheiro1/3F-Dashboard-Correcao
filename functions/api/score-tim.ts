@@ -345,7 +345,7 @@ export async function onRequestPost(context: { request: Request; env: Env }) {
     return json(
       {
         error:
-          'Celular inválido. Use DDD + 9 dígitos (ex.: 11987654321). Em SP (11) também vale o formato antigo com 8.',
+          'Celular inválido. Use DDD + 9 dígitos (ex.: 11987654321). Em SP (11) aceite 10 ou 11 dígitos, com ou sem nono dígito.',
       },
       422,
     );

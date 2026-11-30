@@ -71,6 +71,10 @@
            outline-none transition-all placeholder:text-gray-400;
   }
 
+  .input-field[aria-invalid='true'] {
+    @apply border-rose-500 bg-rose-50/50 focus:border-rose-500 focus:ring-rose-500/30;
+  }
+
   /* Alias usado em atestados — mesma aparência de .input-field */
   .input {
     @apply input-field;

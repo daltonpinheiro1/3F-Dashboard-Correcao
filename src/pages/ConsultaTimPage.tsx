@@ -104,7 +104,8 @@ function statusMeta(
       label: 'Base TIM · com restrição',
       Icon: AlertTriangle,
       shell: 'border-sky-200/80 from-sky-50/90 via-rose-50/40 to-white',
-      badge: 'bg-sky-100 text-sky-900',
+      // Status REJECTED permanece vermelho; Base TIM vai no badge separado.
+      badge: 'bg-red-100 text-red-800',
       icon: 'text-sky-700',
     };
   }

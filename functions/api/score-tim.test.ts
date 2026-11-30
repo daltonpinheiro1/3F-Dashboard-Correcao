@@ -125,10 +125,25 @@ describe('score-tim BFF', () => {
   });
 
   it('POST 422 sem celular válido', async () => {
+    // Fora de SP (11) ainda exige 11 dígitos com nono dígito.
+    const res = await scoreTim.onRequestPost(
+      ctx('POST', '/api/score-tim', { ...validBody, telefone: '2133334444' }) as never,
+    );
+    expect(res.status).toBe(422);
+  });
+
+  it('POST aceita SP (11) com 10 dígitos (nono opcional)', async () => {
     const res = await scoreTim.onRequestPost(
       ctx('POST', '/api/score-tim', { ...validBody, telefone: '1133334444' }) as never,
     );
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(202);
+  });
+
+  it('POST aceita SP (11) com 11 dígitos sem nono dígito', async () => {
+    const res = await scoreTim.onRequestPost(
+      ctx('POST', '/api/score-tim', { ...validBody, telefone: '11639207465' }) as never,
+    );
+    expect(res.status).toBe(202);
   });
 
   it('POST 422 CPF curto (não faz padStart)', async () => {

@@ -22,6 +22,7 @@ interface DashboardStats {
   tbxEntregue: number;
   tbxEmRota: number;
   tbxInsucesso: number;
+  tbxSemRastreio: number;
   tbxPct: number;
   tbxConsultado: string | null;
 }
@@ -71,6 +72,7 @@ export function DashboardPage() {
         tbxEntregue: overview.dashboard.tbx_entregue || 0,
         tbxEmRota: overview.dashboard.tbx_em_rota || 0,
         tbxInsucesso: overview.dashboard.tbx_insucesso || 0,
+        tbxSemRastreio: overview.dashboard.tbx_sem_rastreio || 0,
         tbxPct: overview.dashboard.tbx_pct_entregue || 0,
         tbxConsultado: overview.dashboard.tbx_consultado_em || null,
       });
@@ -223,10 +225,11 @@ export function DashboardPage() {
                       Vendas do período filtrado acima. Percentuais sobre o que saiu para entrega. eSIM e sem pacote ficam de fora. Ofensores ordenados pelo % de insucesso.
                     </p>
                   </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4">
+                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 p-4">
                     <div className="rounded-xl bg-gray-50 p-4">
                       <p className="text-xs font-medium text-gray-500">Enviados</p>
                       <p className="text-3xl font-black text-gray-900">{enviados}</p>
+                      <p className="text-[11px] text-gray-500">entregue + em rota + insucesso</p>
                     </div>
                     <div className="rounded-xl bg-teal-50 p-4">
                       <p className="text-xs font-medium text-teal-800">% entregue</p>
@@ -241,7 +244,12 @@ export function DashboardPage() {
                     <div className="rounded-xl bg-rose-50 p-4 ring-2 ring-rose-200">
                       <p className="text-xs font-semibold text-rose-800">% insucesso</p>
                       <p className="text-3xl font-black text-rose-700">{pctIns.toFixed(1)}%</p>
-                      <p className="text-[11px] text-rose-800">{stats?.tbxInsucesso ?? 0} ofensores no fechamento</p>
+                      <p className="text-[11px] text-rose-800">{stats?.tbxInsucesso ?? 0} no fechamento</p>
+                    </div>
+                    <div className="rounded-xl bg-amber-50 p-4">
+                      <p className="text-xs font-medium text-amber-800">Sem rastreio</p>
+                      <p className="text-3xl font-black text-amber-700">{stats?.tbxSemRastreio ?? 0}</p>
+                      <p className="text-[11px] text-amber-800">ainda sem pacote Toutbox</p>
                     </div>
                   </div>
                   {ofensores.length > 0 && (

@@ -216,6 +216,8 @@ export function ConsultaTimPage() {
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [networkBlocked, setNetworkBlocked] = useState(false);
   const [networkModalOpen, setNetworkModalOpen] = useState(false);
+  const [cpfTouched, setCpfTouched] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const modalOpenedForRef = useRef<string | null>(null);
   const cpfLookupDebounceRef = useRef<number>(0);
@@ -227,9 +229,23 @@ export function ConsultaTimPage() {
   const lastCompleteCpfRef = useRef('');
   const lastCompletePhoneRef = useRef('');
 
-  const ddd = phoneDigits(form.telefone).slice(0, 2);
+  const telDigits = phoneDigits(form.telefone);
+  const ddd = telDigits.slice(0, 2);
   const ufHint = useMemo(() => ufFromPhone(form.telefone), [form.telefone]);
   const phoneOk = isValidBrMobile(form.telefone);
+  const cpfDigits = form.cpf.replace(/\D/g, '');
+  // CPF: sinaliza assim que completa 11 dígitos (ou no blur se já tocou).
+  const cpfFieldError =
+    cpfDigits.length === 11 || (cpfTouched && cpfDigits.length > 0)
+      ? cpfError(form.cpf)
+      : null;
+  // Celular: erro inline quando o comprimento já deveria ser válido.
+  const phoneCompleteEnough =
+    ddd === '11' ? telDigits.length >= 10 : telDigits.length >= 11;
+  const phoneFieldError =
+    (phoneTouched || phoneCompleteEnough) && !phoneOk && telDigits.length > 0
+      ? brMobileError(form.telefone)
+      : null;
 
   const mountedRef = useRef(true);
 
@@ -363,6 +379,7 @@ export function ConsultaTimPage() {
   const onPhoneChange = (raw: string) => {
     const next = formatBrMobile(raw);
     const nextDigits = phoneDigits(next);
+    setPhoneTouched(true);
     setForm((prev) => {
       const prevDigits = phoneDigits(prev.telefone);
       const applied = applyPhoneIdentityChange({
@@ -477,6 +494,7 @@ export function ConsultaTimPage() {
   );
 
   const onCpfChange = (raw: string) => {
+    setCpfTouched(true);
     const next = formatCpfMask(raw);
     const nextDigits = next.replace(/\D/g, '');
     setForm((prev) => {
@@ -511,6 +529,7 @@ export function ConsultaTimPage() {
   };
 
   const onCpfBlur = (cpfRaw?: string) => {
+    setCpfTouched(true);
     window.clearTimeout(cpfLookupDebounceRef.current);
     void applyLookupHint(cpfRaw ?? form.cpf);
   };
@@ -774,6 +793,8 @@ export function ConsultaTimPage() {
     setResultModalOpen(false);
     setCacheOffer(null);
     setSessionWarmHint(false);
+    setCpfTouched(false);
+    setPhoneTouched(false);
     modalOpenedForRef.current = null;
     window.requestAnimationFrame(() => {
       document.getElementById(`${formId}-tel`)?.focus();
@@ -1135,16 +1156,33 @@ export function ConsultaTimPage() {
                 className="input-field tracking-wide"
                 value={form.telefone}
                 onChange={(ev) => onPhoneChange(ev.target.value)}
+                onBlur={() => setPhoneTouched(true)}
                 placeholder="(11) 98765-4321"
                 required
                 autoComplete="tel"
                 inputMode="tel"
-                aria-invalid={form.telefone.length > 0 && !phoneOk ? true : undefined}
-                aria-describedby={`${formId}-tel-hint`}
+                aria-invalid={phoneFieldError ? true : undefined}
+                aria-describedby={
+                  phoneFieldError
+                    ? `${formId}-tel-error`
+                    : `${formId}-tel-hint`
+                }
               />
-              <p id={`${formId}-tel-hint`} className="mt-1.5 text-xs text-slate-500">
-                DDD + 9 dígitos. A regional do PDV sai do DDD — CEP não é necessário.
-              </p>
+              {phoneFieldError ? (
+                <p
+                  id={`${formId}-tel-error`}
+                  className="mt-1.5 text-xs font-medium text-rose-600"
+                  role="alert"
+                >
+                  {phoneFieldError}
+                </p>
+              ) : (
+                <p id={`${formId}-tel-hint`} className="mt-1.5 text-xs text-slate-500">
+                  {ddd === '11'
+                    ? 'SP (11): DDD + 8 ou 9 dígitos. A regional do PDV sai do DDD.'
+                    : 'DDD + 9 dígitos. A regional do PDV sai do DDD — CEP não é necessário.'}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1161,7 +1199,18 @@ export function ConsultaTimPage() {
                 required
                 autoComplete="off"
                 inputMode="numeric"
+                aria-invalid={cpfFieldError ? true : undefined}
+                aria-describedby={cpfFieldError ? `${formId}-cpf-error` : undefined}
               />
+              {cpfFieldError && (
+                <p
+                  id={`${formId}-cpf-error`}
+                  className="mt-1.5 text-xs font-medium text-rose-600"
+                  role="alert"
+                >
+                  {cpfFieldError}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1233,7 +1282,7 @@ export function ConsultaTimPage() {
             <button
               type="submit"
               className="btn-primary inline-flex items-center gap-2 min-w-[11rem]"
-              disabled={loading}
+              disabled={loading || Boolean(cpfFieldError) || Boolean(phoneFieldError)}
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

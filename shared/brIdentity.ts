@@ -62,17 +62,29 @@ export function ufFromPhone(value: string): BrUf | null {
   return (uf as BrUf | undefined) ?? null;
 }
 
-/** Celular BR: 11 dígitos, DDD conhecido, 3º dígito = 9. */
+/** DDD 11 (SP capital): legado sem nono dígito (10 dígitos no total). */
+export function isLegacySp11Mobile(digits: string): boolean {
+  return digits.length === 10 && digits.startsWith('11');
+}
+
+/** Celular BR: 11 dígitos com 9º, ou legado DDD 11 com 10 dígitos. */
 export function isValidBrMobile(value: string): boolean {
   const d = phoneDigits(value);
-  if (d.length !== 11 || d[2] !== '9') return false;
-  return Boolean(DDD_TO_UF[d.slice(0, 2)]);
+  const ddd = d.slice(0, 2);
+  if (!DDD_TO_UF[ddd]) return false;
+  if (d.length === 11 && d[2] === '9') return true;
+  return isLegacySp11Mobile(d);
 }
 
 export function formatBrMobile(value: string): string {
   const d = phoneDigits(value);
   if (d.length === 0) return '';
   if (d.length <= 2) return `(${d}`;
+  // Legado SP (11): (11) XXXX-XXXX enquanto o 3º dígito não for 9.
+  if (d.startsWith('11') && d.length <= 10 && d[2] !== '9') {
+    if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  }
   if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
@@ -80,9 +92,22 @@ export function formatBrMobile(value: string): string {
 export function brMobileError(value: string): string | null {
   const d = phoneDigits(value);
   if (!d) return 'Informe o celular com DDD.';
+  const ddd = d.length >= 2 ? d.slice(0, 2) : '';
+  if (ddd && !DDD_TO_UF[ddd] && d.length >= 2) return 'DDD inválido.';
+  if (ddd === '11') {
+    if (d.length < 10) {
+      return 'Celular incompleto. Em SP (11) use DDD + 8 ou 9 dígitos.';
+    }
+    if (isLegacySp11Mobile(d)) return null;
+    if (d.length === 11 && d[2] === '9') return null;
+    if (d.length === 11) {
+      return 'Em SP use o nono dígito (9XXXX-XXXX) ou o formato antigo com 8.';
+    }
+    return 'Celular incompleto. Em SP (11) use DDD + 8 ou 9 dígitos.';
+  }
   if (d.length < 11) return 'Celular incompleto. Use DDD + 9 dígitos.';
   if (d[2] !== '9') return 'Use celular com 9 dígitos (ex.: 9XXXX-XXXX).';
-  if (!DDD_TO_UF[d.slice(0, 2)]) return 'DDD inválido.';
+  if (!DDD_TO_UF[ddd]) return 'DDD inválido.';
   return null;
 }
 

@@ -19,11 +19,26 @@ describe('brIdentity', () => {
     expect(phoneDigits('(11) 98765-4321')).toBe('11987654321');
   });
 
-  it('rejeita fixo e DDD inválido', () => {
-    expect(isValidBrMobile('1133334444')).toBe(false);
-    expect(brMobileError('1133334444')).toMatch(/9 dígitos/i);
+  it('aceita legado DDD 11 sem nono dígito (10 dígitos)', () => {
+    expect(isValidBrMobile('1187654321')).toBe(true);
+    expect(formatBrMobile('1187654321')).toBe('(11) 8765-4321');
+    expect(brMobileError('1187654321')).toBeNull();
+    expect(brMobileError('118765432')).toMatch(/incompleto|8 ou 9/i);
+    // Outros DDDs continuam exigindo 11 com 9.
+    expect(isValidBrMobile('2187654321')).toBe(false);
+    expect(brMobileError('2187654321')).toMatch(/9 dígitos/i);
+  });
+
+  it('rejeita fixo SP com 11 dígitos sem 9 e DDD inválido', () => {
+    expect(isValidBrMobile('11333344445')).toBe(false);
+    expect(brMobileError('11333344445')).toMatch(/nono dígito|formato antigo/i);
     expect(isValidBrMobile('00987654321')).toBe(false);
     expect(brMobileError('')).toMatch(/Informe/);
+  });
+
+  it('sinaliza CPF inválido assim que completa 11 dígitos', () => {
+    expect(cpfError('111.111.111-11')).toMatch(/inválido/i);
+    expect(cpfError('529.982.247-25')).toBeNull();
   });
 
   it('mapeia DDD regionais', () => {

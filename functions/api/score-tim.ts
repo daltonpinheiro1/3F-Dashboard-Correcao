@@ -343,7 +343,10 @@ export async function onRequestPost(context: { request: Request; env: Env }) {
   }
   if (!isValidBrMobile(telefone)) {
     return json(
-      { error: 'Celular inválido. Use DDD + 9 dígitos (ex.: 11987654321).' },
+      {
+        error:
+          'Celular inválido. Use DDD + 9 dígitos (ex.: 11987654321). Em SP (11) também vale o formato antigo com 8.',
+      },
       422,
     );
   }

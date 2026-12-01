@@ -49,6 +49,18 @@ describe('scoreTimExplain', () => {
     expect(factors[0].cta).toMatch(/mãe/i);
   });
 
+  it('nome RF não vira nascimento', () => {
+    const { factors, headline } = explainScoreOutcome({
+      status: 'REJECTED',
+      outcome_code: 'NOME_DIVERGENTE',
+      rejection_reason: 'Cliente com nome Divergente na Receita Federal.',
+    });
+    expect(factors[0].code).toBe('NOME_DIVERGENTE');
+    expect(factors[0].title).toMatch(/receita/i);
+    expect(factors[0].cta).toMatch(/nome/i);
+    expect(headline).not.toMatch(/nascimento/i);
+  });
+
   it('APPROVED sem código usa SCORE_APROVADO', () => {
     const { factors } = explainScoreOutcome({ status: 'APPROVED' });
     expect(factors[0].code).toBe('SCORE_APROVADO');

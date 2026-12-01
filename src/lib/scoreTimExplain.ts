@@ -33,6 +33,11 @@ const FACTORS: Record<string, Omit<ScoreFactor, 'code'>> = {
     detail: 'O nome da mãe informado não confere com a base.',
     cta: 'Corrija o nome da mãe e reconsulte.',
   },
+  NOME_DIVERGENTE: {
+    title: 'Nome divergente (Receita Federal)',
+    detail: 'O nome informado não confere com a base da Receita Federal.',
+    cta: 'Confira o nome completo exatamente como no documento e reconsulte.',
+  },
   NASCIMENTO_DIVERGENTE: {
     title: 'Nascimento divergente',
     detail: 'A data de nascimento informada não confere com a base.',
@@ -96,6 +101,12 @@ function normalizeAtom(raw: string): string {
   if (u.includes('RESTRICAO') || u.includes('RESTRIÇÃO')) return 'RESTRICAO_MERCADO';
   if (u.includes('MAE') || u.includes('MÃE')) return 'NOME_MAE_DIVERGENTE';
   if (u.includes('NASCIMENTO')) return 'NASCIMENTO_DIVERGENTE';
+  if (
+    (u.includes('NOME') && u.includes('DIVERGENTE')) ||
+    u.includes('RECEITA')
+  ) {
+    return 'NOME_DIVERGENTE';
+  }
   if (u.includes('CRIVO')) return 'CRIVO_TIM_INSTAVEL';
   if (u.includes('PENDENCIA') || u.includes('PENDÊNCIA')) {
     return 'PENDENCIA_FINANCEIRA_TIM';
